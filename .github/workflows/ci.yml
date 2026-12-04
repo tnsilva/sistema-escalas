@@ -37,13 +37,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r optimizer/requirements.txt pytest
 
-      - name: Generate Prisma client
-        run: npx prisma generate
+      - name: Generate Prisma client and prepare SQLite test database
+        env:
+          DATABASE_URL: file:${{ github.workspace }}/data/ci-test.db
+        run: |
+          mkdir -p data
+          npx prisma generate
+          npx prisma db push
 
       - name: Run ESLint
         run: npm run lint
 
       - name: Run TypeScript unit and security tests
+        env:
+          DATABASE_URL: file:${{ github.workspace }}/data/ci-test.db
         run: npm test
 
       - name: Run Python OR-Tools solver tests
@@ -51,6 +58,6 @@ jobs:
 
       - name: Build Next.js application
         env:
-          DATABASE_URL: file:./data/sorveteria.db
+          DATABASE_URL: file:${{ github.workspace }}/data/ci-test.db
           NEXTAUTH_SECRET: ci-placeholder-secret
         run: npm run build
