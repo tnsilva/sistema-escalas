@@ -1,0 +1,285 @@
+export interface ValidationWarning {
+  date: string;
+  severity: 'ERROR' | 'WARNING';
+  message: string;
+}
+
+type Shift = {
+  employeeId: string;
+  date: string;
+  dayOfWeek: number;
+  shiftType: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  breakStart?: string | null;
+  breakEnd?: string | null;
+};
+
+type Employee = {
+  id: string;
+  name: string;
+  role: string;
+  canOperateCashier: boolean;
+  canOpenStore: boolean;
+  canCloseStore: boolean;
+};
+
+type Config = {
+  regimeType: string;
+  minOpeningStaff: number;
+  minClosingStaff: number;
+  requireCashierClosing: boolean;
+  supervisorPairRule: boolean;
+  maxConsecutiveDays?: number;
+  maxWeeklyHours?: number;
+  maxDailyHours?: number;
+  minRestHours?: number;
+  maxNightShiftsPerWeek?: number;
+};
+
+type CoverageRequirement = {
+  dayOfWeek: number | null;
+  specificDate: string | null;
+  startTime: string;
+  endTime: string;
+  minStaff: number;
+};
+
+type LaborRuleParam = {
+  code: string;
+  value: string;
+  valueType: string;
+};
+
+function toMinutes(hhmm: string) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function fromMinutes(minutes: number) {
+  const h = Math.floor(minutes / 60)
+    .toString()
+    .padStart(2, '0');
+  const m = (minutes % 60).toString().padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function parseNumberParam(params: LaborRuleParam[], code: string, fallback: number) {
+  const found = params.find((p) => p.code === code);
+  if (!found) return fallback;
+  const value = Number(found.value);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function shiftDurationHours(shift: Shift) {
+  if (!shift.startTime || !shift.endTime || shift.shiftType === 'FOLGA') return 0;
+  return (toMinutes(shift.endTime) - toMinutes(shift.startTime)) / 60;
+}
+
+function coversSlot(shift: Shift, slotStart: number, slotEnd: number) {
+  if (!shift.startTime || !shift.endTime || shift.shiftType === 'FOLGA') return false;
+  const start = toMinutes(shift.startTime);
+  const end = toMinutes(shift.endTime);
+  return start <= slotStart && end >= slotEnd;
+}
+
+export function validateScheduleShifts(
+  shifts: Shift[],
+  employees: Employee[],
+  config: Config,
+  coverageRequirements: CoverageRequirement[] = [],
+  laborParams: LaborRuleParam[] = []
+): ValidationWarning[] {
+  const warnings: ValidationWarning[] = [];
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+
+  const maxConsecutiveDays = parseNumberParam(
+    laborParams,
+    'MAX_CONSECUTIVE_DAYS',
+    config.maxConsecutiveDays || 6
+  );
+  const minRestHours = parseNumberParam(laborParams, 'MIN_REST_HOURS', config.minRestHours || 11);
+  const maxWeeklyHours = parseNumberParam(
+    laborParams,
+    'MAX_WEEKLY_HOURS',
+    config.maxWeeklyHours || 44
+  );
+  const maxDailyHours = parseNumberParam(laborParams, 'MAX_DAILY_HOURS', config.maxDailyHours || 9);
+  const maxNightShifts = parseNumberParam(
+    laborParams,
+    'MAX_NIGHT_SHIFTS_PER_WEEK',
+    config.maxNightShiftsPerWeek || 3
+  );
+
+  const byDate = new Map<string, Shift[]>();
+  for (const s of shifts) {
+    const arr = byDate.get(s.date) || [];
+    arr.push(s);
+    byDate.set(s.date, arr);
+  }
+
+  byDate.forEach((dayShifts, date) => {
+    const opening = dayShifts.filter((s) => s.shiftType === 'ABERTURA');
+    const closing = dayShifts.filter((s) => s.shiftType === 'FECHAMENTO');
+    const off = dayShifts.filter((s) => s.shiftType === 'FOLGA');
+
+    if (opening.length < config.minOpeningStaff) {
+      warnings.push({
+        date,
+        severity: 'ERROR',
+        message: `Abertura com apenas ${opening.length} pessoa(s) (minimo: ${config.minOpeningStaff}).`,
+      });
+    }
+
+    if (!opening.some((s) => empMap.get(s.employeeId)?.canOpenStore)) {
+      warnings.push({
+        date,
+        severity: 'ERROR',
+        message: 'Nenhuma funcionaria habilitada para abrir a loja escalada na abertura.',
+      });
+    }
+
+    if (closing.length < config.minClosingStaff) {
+      warnings.push({
+        date,
+        severity: 'ERROR',
+        message: `Fechamento com apenas ${closing.length} pessoa(s) (minimo: ${config.minClosingStaff}).`,
+      });
+    }
+
+    if (
+      config.requireCashierClosing &&
+      !closing.some((s) => empMap.get(s.employeeId)?.canOperateCashier)
+    ) {
+      warnings.push({
+        date,
+        severity: 'ERROR',
+        message: 'Nenhuma operadora de caixa escalada no fechamento.',
+      });
+    }
+
+    if (config.supervisorPairRule) {
+      const supOff = off.filter((s) => {
+        const role = empMap.get(s.employeeId)?.role;
+        return role === 'SUPERVISORA' || role === 'SUBSTITUTA';
+      });
+      if (supOff.length >= 2) {
+        warnings.push({
+          date,
+          severity: 'ERROR',
+          message: 'Conflito de lideranca: Supervisora e Substituta estao de folga no mesmo dia.',
+        });
+      }
+    }
+
+    for (const shift of dayShifts) {
+      const dailyHours = shiftDurationHours(shift);
+      if (dailyHours > maxDailyHours) {
+        warnings.push({
+          date,
+          severity: 'ERROR',
+          message: `${empMap.get(shift.employeeId)?.name || 'Funcionario'} excedeu o limite diario de ${maxDailyHours}h.`,
+        });
+      }
+    }
+
+    const dayOfWeek = dayShifts[0]?.dayOfWeek;
+    const activeRequirements = coverageRequirements.filter((r) => {
+      if (r.specificDate && r.specificDate !== date) return false;
+      if (r.dayOfWeek !== null && r.dayOfWeek !== undefined && r.dayOfWeek !== dayOfWeek) return false;
+      return true;
+    });
+
+    for (const req of activeRequirements) {
+      const start = toMinutes(req.startTime);
+      const end = toMinutes(req.endTime);
+      for (let slot = start; slot < end; slot += 30) {
+        const slotStart = slot;
+        const slotEnd = Math.min(slot + 30, end);
+        const assigned = dayShifts.filter((s) => coversSlot(s, slotStart, slotEnd)).length;
+        if (assigned < req.minStaff) {
+          warnings.push({
+            date,
+            severity: 'ERROR',
+            message: `Cobertura insuficiente em ${fromMinutes(slotStart)}-${fromMinutes(slotEnd)}: ${assigned}/${req.minStaff}.`,
+          });
+        }
+      }
+    }
+  });
+
+  const expectedOff = config.regimeType === '5x2' ? 2 : 1;
+  for (const emp of employees) {
+    const empShifts = shifts
+      .filter((s) => s.employeeId === emp.id)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const offCount = empShifts.filter((s) => s.shiftType === 'FOLGA').length;
+    if (empShifts.length === 7 && offCount !== expectedOff) {
+      warnings.push({
+        date: 'Semana',
+        severity: 'WARNING',
+        message: `${emp.name} esta com ${offCount} folga(s) (esperado no regime ${config.regimeType}: ${expectedOff}).`,
+      });
+    }
+
+    const workedHours = empShifts.reduce((acc, s) => acc + shiftDurationHours(s), 0);
+    if (workedHours > maxWeeklyHours) {
+      warnings.push({
+        date: 'Semana',
+        severity: 'ERROR',
+        message: `${emp.name} excedeu o limite semanal de ${maxWeeklyHours}h (${workedHours.toFixed(1)}h).`,
+      });
+    }
+
+    let nightCount = 0;
+    let consecutiveDays = 0;
+    let maxConsecutive = 0;
+
+    for (let i = 0; i < empShifts.length; i++) {
+      const current = empShifts[i];
+      if (current.shiftType !== 'FOLGA') {
+        consecutiveDays += 1;
+        maxConsecutive = Math.max(maxConsecutive, consecutiveDays);
+      } else {
+        consecutiveDays = 0;
+      }
+
+      if (current.shiftType === 'FECHAMENTO') {
+        nightCount += 1;
+      }
+
+      if (i > 0) {
+        const previous = empShifts[i - 1];
+        if (previous.endTime && current.startTime && previous.shiftType !== 'FOLGA' && current.shiftType !== 'FOLGA') {
+          const restHours = (toMinutes(current.startTime) + 24 * 60 - toMinutes(previous.endTime)) / 60;
+          if (restHours < minRestHours) {
+            warnings.push({
+              date: current.date,
+              severity: 'ERROR',
+              message: `${emp.name} sem descanso minimo legal de ${minRestHours}h entre jornadas.`,
+            });
+          }
+        }
+      }
+    }
+
+    if (maxConsecutive > maxConsecutiveDays) {
+      warnings.push({
+        date: 'Semana',
+        severity: 'ERROR',
+        message: `${emp.name} excedeu o limite de ${maxConsecutiveDays} dias consecutivos trabalhados.`,
+      });
+    }
+
+    if (nightCount > maxNightShifts) {
+      warnings.push({
+        date: 'Semana',
+        severity: 'WARNING',
+        message: `${emp.name} excedeu o limite recomendado de ${maxNightShifts} fechamentos na semana.`,
+      });
+    }
+  }
+
+  return warnings;
+}

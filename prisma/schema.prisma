@@ -1,0 +1,468 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Store {
+  id        String   @id @default("default-store")
+  name      String
+  timezone  String   @default("America/Sao_Paulo")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  settings             StoreSetting?
+  config               StoreConfig?
+  employees            Employee[]
+  skills               Skill[]
+  workRegimes          WorkRegime[]
+  operatingTemplates   OperatingTemplate[]
+  operatingHours       OperatingHour[]
+  coverageRequirements CoverageRequirement[]
+  rules                ScheduleRule[]
+  schedules            Schedule[]
+  specialDays          SpecialDay[]
+  demandForecasts      DemandForecast[]
+  backups              BackupRecord[]
+  backupJobs           BackupJobRun[]
+  laborRuleParams      LaborRuleParameter[]
+}
+
+model StoreSetting {
+  id                  String   @id @default(cuid())
+  storeId             String   @unique @default("default-store")
+  locale              String   @default("pt-BR")
+  theme               String   @default("light")
+  coverageGranularity Int      @default(60)
+  defaultBreakMinutes Int      @default(60)
+  backupAutoEnabled   Boolean  @default(false)
+  backupIntervalHours Int      @default(24)
+  backupRetentionDays Int      @default(30)
+  lastAutoBackupAt    DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  role         String   @default("SUPERVISORA")
+  passwordHash String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  schedulesPublished ScheduleVersion[] @relation("publishedBy")
+  logs               AuditLog[]
+  sessions           UserSession[]
+}
+
+model UserSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Skill {
+  id        String   @id @default(cuid())
+  storeId   String   @default("default-store")
+  name      String
+  code      String
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store     Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  employees EmployeeSkill[]
+
+  @@unique([storeId, code])
+}
+
+model Employee {
+  id                String   @id @default(cuid())
+  storeId           String   @default("default-store")
+  name              String
+  role              String // "SUPERVISORA" | "SUBSTITUTA" | "ATENDENTE" | "CAIXA"
+  active            Boolean  @default(true)
+  canOperateCashier Boolean  @default(false)
+  canOpenStore      Boolean  @default(false)
+  canCloseStore     Boolean  @default(false)
+  weeklyHoursTarget Int      @default(44)
+  unavailableDays   String   @default("[]") // JSON array de dias (0=Dom..6=Sab)
+  preferredShift    String? // "ABERTURA" | "INTERMEDIARIO" | "FECHAMENTO" | null
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  store        Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shifts       ScheduleShift[]
+  assignments  ScheduleAssignment[]
+  skills       EmployeeSkill[]
+  availability Availability[]
+  absences     Absence[]
+  contracts    Contract[]
+}
+
+model EmployeeSkill {
+  id         String   @id @default(cuid())
+  employeeId String
+  skillId    String
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  skill    Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, skillId])
+}
+
+model Availability {
+  id          String   @id @default(cuid())
+  employeeId  String
+  dayOfWeek   Int
+  startTime   String
+  endTime     String
+  isRecurring Boolean  @default(true)
+  isRequired  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model Absence {
+  id        String   @id @default(cuid())
+  employeeId String
+  startDate String
+  endDate   String
+  type      String // FERIAS | AFASTAMENTO | FOLGA_SOLICITADA
+  reason    String?
+  status    String  @default("ATIVA")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model WorkRegime {
+  id                 String   @id @default(cuid())
+  storeId            String   @default("default-store")
+  name               String
+  weeklyHours        Int
+  daysPerWeek        Int
+  minDailyHours      Int      @default(6)
+  maxDailyHours      Int      @default(9)
+  minRestHours       Int      @default(11)
+  maxConsecutiveDays Int      @default(6)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  store     Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  contracts Contract[]
+}
+
+model Contract {
+  id           String   @id @default(cuid())
+  employeeId   String
+  workRegimeId String
+  weeklyHours  Int
+  startDate    String
+  endDate      String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  workRegime WorkRegime @relation(fields: [workRegimeId], references: [id], onDelete: Cascade)
+}
+
+model StoreConfig {
+  id                    String  @id @default("default")
+  storeId               String  @unique @default("default-store")
+  storeName             String  @default("Sorveteria Matriz")
+  regimeType            String  @default("5x2") // "5x2" | "6x1"
+  defaultWeeklyHours    Int     @default(44)
+  consecutiveDaysOff    Boolean @default(true)
+  minOpeningStaff       Int     @default(2)
+  minClosingStaff       Int     @default(3)
+  requireCashierClosing Boolean @default(true)
+  supervisorPairRule    Boolean @default(true) // Supervisora e substituta nao folgam juntas
+  seasonMode            String  @default("NORMAL") // "NORMAL" | "VERAO" | "INVERNO"
+  maxConsecutiveDays    Int     @default(6)
+  maxWeeklyHours        Int     @default(44)
+  maxDailyHours         Int     @default(9)
+  minRestHours          Int     @default(11)
+  legalNightStart       String  @default("22:00")
+  maxNightShiftsPerWeek Int     @default(3)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model LaborRuleParameter {
+  id          String   @id @default(cuid())
+  storeId     String   @default("default-store")
+  code        String
+  value       String
+  valueType   String   @default("NUMBER") // NUMBER | BOOLEAN | STRING
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, code])
+}
+
+model OperatingTemplate {
+  id         String   @id @default(cuid())
+  storeId    String   @default("default-store")
+  name       String
+  seasonMode String   @default("NORMAL")
+  startDate  String?
+  endDate    String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  store             Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  operatingHours    OperatingHour[]
+  coverageNeeds     CoverageRequirement[]
+  specialDays       SpecialDay[]
+}
+
+model OperatingHour {
+  id           String  @id @default(cuid())
+  storeId      String  @default("default-store")
+  templateId   String?
+  dayOfWeek    Int // 0=Dom, 1=Seg, ..., 6=Sab
+  dayName      String
+  openTime     String // "10:00"
+  closeTime    String // "22:00"
+  minStaffPeak Int     @default(4)
+  isClosed     Boolean @default(false)
+
+  store    Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  template OperatingTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, templateId, dayOfWeek])
+}
+
+model CoverageRequirement {
+  id                 String   @id @default(cuid())
+  storeId            String   @default("default-store")
+  templateId         String?
+  dayOfWeek          Int?
+  specificDate       String?
+  startTime          String
+  endTime            String
+  minStaff           Int
+  desiredStaff       Int?
+  requiredSkillsJson String   @default("[]")
+  priority           Int      @default(1)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  template OperatingTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+}
+
+model ScheduleRule {
+  id          String   @id @default(cuid())
+  storeId     String   @default("default-store")
+  title       String
+  ruleType    String // "FIXED" | "CONDITIONAL" | "TEMPORARY"
+  category    String // "SUPERVISAO" | "FOLGA" | "COBERTURA" | "RESTRICAO"
+  description String
+  isHardRule  Boolean  @default(true) // true = obrigatoria, false = preferivel
+  priority    Int      @default(1)
+  scope       String   @default("GLOBAL")
+  active      Boolean  @default(true)
+  paramsJson  String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  store      Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  conditions RuleCondition[]
+}
+
+model RuleCondition {
+  id         String   @id @default(cuid())
+  ruleId     String
+  field      String
+  operator   String
+  value      String
+  createdAt  DateTime @default(now())
+
+  rule ScheduleRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+}
+
+model SpecialDay {
+  id          String   @id @default(cuid())
+  storeId     String   @default("default-store")
+  date        String
+  name        String
+  type        String // FERIADO | EVENTO | EXCECAO
+  templateId  String?
+  createdAt   DateTime @default(now())
+
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  template OperatingTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, date, name])
+}
+
+model DemandForecast {
+  id          String   @id @default(cuid())
+  storeId     String   @default("default-store")
+  date        String
+  startTime   String
+  endTime     String
+  demandLevel String // BAIXA | NORMAL | ALTA | EXCEPCIONAL
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model Schedule {
+  id         String   @id @default(cuid())
+  storeId    String   @default("default-store")
+  title      String
+  startDate  String // YYYY-MM-DD (Segunda-feira da semana)
+  endDate    String // YYYY-MM-DD (Domingo da semana)
+  month      Int?
+  year       Int?
+  status     String   @default("RASCUNHO") // "RASCUNHO" | "PUBLICADA"
+  seasonMode String   @default("NORMAL")
+  version    Int      @default(1)
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  store      Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shifts     ScheduleShift[]
+  assignments ScheduleAssignment[]
+  versions   ScheduleVersion[]
+  violations ScheduleViolation[]
+  logs       AuditLog[]
+}
+
+model ScheduleShift {
+  id         String   @id @default(cuid())
+  scheduleId String
+  employeeId String
+  date       String // YYYY-MM-DD
+  dayOfWeek  Int // 0..6
+  shiftType  String // "FOLGA" | "ABERTURA" | "INTERMEDIARIO" | "FECHAMENTO"
+  startTime  String? // "09:30"
+  endTime    String? // "18:30"
+  breakStart String? // "13:00"
+  breakEnd   String? // "14:00"
+  isManual   Boolean  @default(false)
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, employeeId, date])
+}
+
+model ScheduleAssignment {
+  id         String   @id @default(cuid())
+  scheduleId String
+  employeeId String
+  date       String
+  dayOfWeek  Int
+  shiftType  String
+  startTime  String?
+  endTime    String?
+  breakStart String?
+  breakEnd   String?
+  isManual   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, employeeId, date])
+}
+
+model ScheduleVersion {
+  id            String   @id @default(cuid())
+  scheduleId    String
+  versionNumber Int
+  status        String   @default("RASCUNHO")
+  summary       String?
+  snapshotJson  String   @default("[]")
+  createdAt     DateTime @default(now())
+  publishedAt   DateTime?
+  publishedById String?
+
+  schedule    Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  publishedBy User?    @relation("publishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@unique([scheduleId, versionNumber])
+}
+
+model ScheduleViolation {
+  id         String   @id @default(cuid())
+  scheduleId String
+  date       String?
+  severity   String
+  ruleCode   String
+  message    String
+  isBlocking Boolean  @default(false)
+  resolved   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  storeId    String?  @default("default-store")
+  userId     String?
+  scheduleId String?
+  action     String
+  details    String
+  createdAt  DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  schedule Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+}
+
+model BackupRecord {
+  id         String   @id @default(cuid())
+  storeId    String   @default("default-store")
+  fileName   String
+  filePath   String
+  sizeBytes  Int
+  checksum   String?
+  status     String   @default("READY")
+  trigger    String   @default("MANUAL") // MANUAL | AUTO
+  createdAt  DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model BackupJobRun {
+  id         String   @id @default(cuid())
+  storeId    String   @default("default-store")
+  status     String // SUCCESS | SKIPPED | ERROR
+  trigger    String // AUTO | MANUAL | API
+  details    String
+  createdAt  DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
