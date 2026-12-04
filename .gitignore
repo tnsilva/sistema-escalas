@@ -27,6 +27,21 @@ yarn-error.log*
 
 # local env files
 .env*.local
+.env
+
+# local runtime and test artifacts
+.venv/
+data/
+test-results/
+playwright-report/
+.playwright/
+
+# editor
+.vscode/
+
+# python cache
+__pycache__/
+*.pyc
 
 # vercel
 .vercel
