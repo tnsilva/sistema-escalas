@@ -1,58 +1,334 @@
+import { Store, Calendar, Clock, Trash2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
-import { createOperatingTemplateAction } from '../actions';
+import {
+  createOperatingTemplateAction,
+  createShiftTemplateAction,
+  createSpecialDayAction,
+  deleteShiftTemplateAction,
+} from '../actions';
 import { requireRouteRole } from '@/lib/auth';
+import { getActiveStoreId } from '@/lib/store-context';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
+import { EmptyState } from '@/components/feedback/Feedback';
+
+export const dynamic = 'force-dynamic';
 
 export default async function FuncionamentoPage() {
   await requireRouteRole('GERENTE');
+  const activeStoreId = await getActiveStoreId();
 
-  const [templates, hours] = await Promise.all([
-    prisma.operatingTemplate.findMany({ orderBy: { createdAt: 'desc' } }),
-    prisma.operatingHour.findMany({ orderBy: [{ dayOfWeek: 'asc' }] }),
+  const [templates, hours, shiftTemplates, specialDays] = await Promise.all([
+    prisma.operatingTemplate.findMany({
+      where: { storeId: activeStoreId },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.operatingHour.findMany({
+      where: { storeId: activeStoreId },
+      orderBy: [{ dayOfWeek: 'asc' }],
+    }),
+    prisma.shiftTemplate.findMany({
+      where: { storeId: activeStoreId },
+      orderBy: [{ code: 'asc' }, { dayType: 'asc' }],
+    }),
+    prisma.specialDay.findMany({
+      where: { storeId: activeStoreId },
+      orderBy: { date: 'asc' },
+    }),
   ]);
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <h2 className="text-lg font-bold mb-3">Modelos operacionais</h2>
-        <form action={createOperatingTemplateAction} className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <input name="name" placeholder="Nome do modelo" required className="border rounded-lg px-3 py-2 text-sm" />
-          <select name="seasonMode" className="border rounded-lg px-3 py-2 text-sm">
-            <option value="NORMAL">NORMAL</option>
-            <option value="VERAO">VERAO</option>
-            <option value="INVERNO">INVERNO</option>
-          </select>
-          <input name="startDate" type="date" className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="endDate" type="date" className="border rounded-lg px-3 py-2 text-sm" />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isDefault" /> Padrao</label>
-          <button type="submit" className="md:col-span-5 bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">
-            Criar modelo
-          </button>
-        </form>
+      <div>
+        <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">
+          Funcionamento e turnos da unidade
+        </h1>
+        <p className="text-sm text-text-secondary mt-0.5">
+          Configure horários de abertura, fechamento, modelos sazonais e turnos personalizados usados pelo motor.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 className="font-semibold mb-2">Modelos cadastrados</h3>
-          <ul className="space-y-2 text-sm">
-            {templates.map((t) => (
-              <li key={t.id} className="border border-slate-200 rounded p-2">
-                <strong>{t.name}</strong> • {t.seasonMode} {t.isDefault ? '• Padrao' : ''}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-          <h3 className="font-semibold mb-2">Horarios por dia</h3>
-          <table className="w-full text-sm">
-            <thead className="bg-slate-100"><tr><th className="p-2 text-left">Dia</th><th className="p-2 text-left">Abre</th><th className="p-2 text-left">Fecha</th></tr></thead>
-            <tbody>
-              {hours.map((h) => (
-                <tr key={h.id} className="border-b border-slate-200"><td className="p-2">{h.dayName}</td><td className="p-2">{h.openTime}</td><td className="p-2">{h.closeTime}</td></tr>
+      {/* Modelos de Turno Personalizados */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-primary" />
+            <div>
+              <CardTitle>Modelos de turno personalizados</CardTitle>
+              <CardDescription>
+                Defina horários exatos por tipo de turno e dia (ex.: Manhã Seg–Sex 10:00–19:24, FDS 09:00–18:24, Tarde 12:36–22:00).
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <form action={createShiftTemplateAction} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <FieldLabel htmlFor="st-name" required>Nome do turno</FieldLabel>
+              <Input id="st-name" name="name" placeholder="Ex: Manhã Seg–Sex" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-code" required>Categoria</FieldLabel>
+              <Select id="st-code" name="code" defaultValue="ABERTURA">
+                <option value="ABERTURA">ABERTURA</option>
+                <option value="INTERMEDIARIO">INTERMEDIARIO</option>
+                <option value="FECHAMENTO">FECHAMENTO</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-day">Aplicar em</FieldLabel>
+              <Select id="st-day" name="dayType" defaultValue="ALL">
+                <option value="ALL">Todos os dias</option>
+                <option value="WEEKDAY">Segunda a Sexta</option>
+                <option value="WEEKEND_HOLIDAY">Sábado, Domingo e Feriado</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-season">Sazonalidade</FieldLabel>
+              <Select id="st-season" name="seasonMode" defaultValue="ALL">
+                <option value="ALL">Todas</option>
+                <option value="NORMAL">Normal</option>
+                <option value="VERAO">Verão</option>
+                <option value="INVERNO">Inverno</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-start" required>Início</FieldLabel>
+              <Input id="st-start" name="startTime" type="time" defaultValue="10:00" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-end" required>Término</FieldLabel>
+              <Input id="st-end" name="endTime" type="time" defaultValue="19:24" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-bstart">Início intervalo</FieldLabel>
+              <Input id="st-bstart" name="breakStart" type="time" defaultValue="13:30" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="st-bend">Fim intervalo</FieldLabel>
+              <Input id="st-bend" name="breakEnd" type="time" defaultValue="14:30" />
+            </div>
+            <div className="sm:col-span-2 md:col-span-4">
+              <Button type="submit" variant="primary" size="sm">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Adicionar modelo de turno</span>
+              </Button>
+            </div>
+          </form>
+
+          {shiftTemplates.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-border">
+              {shiftTemplates.map((st) => (
+                <div
+                  key={st.id}
+                  className="p-3 rounded-xl border border-border bg-surface-secondary/40 flex items-start justify-between gap-2 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="primary">{st.code}</Badge>
+                      <span className="font-semibold text-foreground">{st.name}</span>
+                    </div>
+                    <p className="text-foreground tabular-nums font-medium">
+                      {st.startTime} – {st.endTime}
+                      {st.breakStart && st.breakEnd ? ` (Int. ${st.breakStart}–${st.breakEnd})` : ''}
+                    </p>
+                    <p className="text-[11px] text-text-muted">
+                      {st.dayType === 'WEEKDAY'
+                        ? 'Seg–Sex'
+                        : st.dayType === 'WEEKEND_HOLIDAY'
+                        ? 'Sáb/Dom/Fer'
+                        : 'Todos os dias'}{' '}
+                      • {st.seasonMode}
+                    </p>
+                  </div>
+                  <form action={deleteShiftTemplateAction.bind(null, st.id)}>
+                    <button
+                      type="submit"
+                      title="Remover turno"
+                      aria-label="Remover turno"
+                      className="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger-bg transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Novo modelo operacional</CardTitle>
+            <CardDescription>
+              Crie modelos para operação normal, verão, inverno ou datas sazonais.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form action={createOperatingTemplateAction} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+            <div>
+              <FieldLabel htmlFor="op-name" required>Nome do modelo</FieldLabel>
+              <Input id="op-name" name="name" placeholder="Ex: Verão 2027" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="op-season">Sazonalidade</FieldLabel>
+              <Select id="op-season" name="seasonMode">
+                <option value="NORMAL">NORMAL</option>
+                <option value="VERAO">VERÃO</option>
+                <option value="INVERNO">INVERNO</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="op-start">Início (opcional)</FieldLabel>
+              <Input id="op-start" name="startDate" type="date" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="op-end">Fim (opcional)</FieldLabel>
+              <Input id="op-end" name="endDate" type="date" />
+            </div>
+            <div className="flex items-center h-9">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input type="checkbox" name="isDefault" className="rounded border-border" />
+                <span>Modelo padrão</span>
+              </label>
+            </div>
+            <div className="md:col-span-5">
+              <Button type="submit" variant="primary">
+                <Store className="w-4 h-4" />
+                <span>Criar modelo</span>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Modelos cadastrados</CardTitle>
+            <Badge variant="neutral">{templates.length}</Badge>
+          </CardHeader>
+          <CardContent>
+            {templates.length === 0 ? (
+              <EmptyState
+                icon={<Calendar className="w-5 h-5" />}
+                title="Nenhum modelo cadastrado"
+                description="Crie um modelo operacional acima para organizar horários sazonais."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {templates.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-3 rounded-xl border border-border bg-surface-secondary/40 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{t.name}</p>
+                      <p className="text-text-secondary tabular-nums">
+                        {t.startDate && t.endDate ? `${t.startDate} até ${t.endDate}` : 'Vigência contínua'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="info">{t.seasonMode}</Badge>
+                      {t.isDefault && <Badge variant="success">Padrão</Badge>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="overflow-hidden">
+          <CardHeader>
+            <CardTitle>Horários por dia da semana</CardTitle>
+          </CardHeader>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-surface-secondary text-text-secondary text-xs border-b border-border">
+                <tr>
+                  <th className="px-4 py-3 text-left font-semibold">Dia</th>
+                  <th className="px-4 py-3 text-left font-semibold">Abertura</th>
+                  <th className="px-4 py-3 text-left font-semibold">Fechamento</th>
+                  <th className="px-4 py-3 text-left font-semibold">Pico mín.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {hours.map((h) => (
+                  <tr key={h.id} className="hover:bg-surface-secondary/40">
+                    <td className="px-4 py-3 font-medium text-foreground">{h.dayName}</td>
+                    <td className="px-4 py-3 text-text-secondary">{h.openTime}</td>
+                    <td className="px-4 py-3 text-text-secondary">{h.closeTime}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant="neutral">{h.minStaffPeak} pessoas</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </div>
+
+      {/* Calendário Operacional Anual (Feriados e Eventos) */}
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Calendário operacional (feriados e eventos)</CardTitle>
+            <CardDescription>
+              Cadastre feriados nacionais, municipais, Natal, Ano Novo e eventos locais da unidade.
+            </CardDescription>
+          </div>
+          <Badge variant="neutral">{specialDays.length} data(s)</Badge>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form action={createSpecialDayAction} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <FieldLabel htmlFor="sd-date" required>Data</FieldLabel>
+              <Input id="sd-date" name="date" type="date" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="sd-name" required>Nome</FieldLabel>
+              <Input id="sd-name" name="name" placeholder="Ex: Natal / Feira na Praça" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="sd-type">Tipo</FieldLabel>
+              <Select id="sd-type" name="type" defaultValue="FERIADO">
+                <option value="FERIADO">Feriado</option>
+                <option value="EVENTO">Evento local</option>
+                <option value="EXCECAO">Funcionamento especial</option>
+              </Select>
+            </div>
+            <div>
+              <Button type="submit" variant="primary" className="w-full">
+                Adicionar data especial
+              </Button>
+            </div>
+          </form>
+
+          {specialDays.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {specialDays.map((sd) => (
+                <div
+                  key={sd.id}
+                  className="p-3 rounded-xl border border-border bg-surface-secondary/40 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">{sd.name}</p>
+                    <p className="text-text-secondary tabular-nums">{sd.date}</p>
+                  </div>
+                  <Badge variant={sd.type === 'FERIADO' ? 'warning' : 'info'}>{sd.type}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

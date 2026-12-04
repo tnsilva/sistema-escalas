@@ -114,3 +114,68 @@ def test_solver_respects_supervisor_pair_rule():
             s for s in entries if s["employeeId"] in ("sup", "sub") and s["shiftType"] == "FOLGA"
         ]
         assert len(leaders_off) <= 1, f"Regra violada em {day}"
+
+
+def test_solver_rejects_insufficient_team_below_4():
+    payload = base_payload()
+    payload["employees"] = payload["employees"][:3]
+    result = solve_schedule(payload)
+    assert result["success"] is False
+    assert any("pelo menos 4" in c for c in result["conflicts"])
+
+
+def test_solver_detects_total_unavailability():
+    payload = base_payload()
+    for emp in payload["employees"]:
+        emp["unavailableDays"] = [1]  # Todos indisponiveis na segunda-feira
+    result = solve_schedule(payload)
+    assert result["success"] is False
+    assert len(result["conflicts"]) > 0
+
+
+def test_solver_applies_custom_shift_templates():
+    payload = base_payload()
+    payload["shiftTemplates"] = [
+        {
+            "code": "ABERTURA",
+            "dayType": "WEEKDAY",
+            "seasonMode": "ALL",
+            "startTime": "10:00",
+            "endTime": "19:24",
+            "breakStart": "13:30",
+            "breakEnd": "14:30",
+            "active": True,
+        },
+        {
+            "code": "ABERTURA",
+            "dayType": "WEEKEND_HOLIDAY",
+            "seasonMode": "ALL",
+            "startTime": "09:00",
+            "endTime": "18:24",
+            "breakStart": "13:00",
+            "breakEnd": "14:00",
+            "active": True,
+        },
+    ]
+    result = solve_schedule(payload)
+    assert result["success"] is True
+
+    weekday_openings = [
+        s for s in result["shifts"] if s["shiftType"] == "ABERTURA" and s["dayOfWeek"] not in (0, 6)
+    ]
+    weekend_openings = [
+        s for s in result["shifts"] if s["shiftType"] == "ABERTURA" and s["dayOfWeek"] in (0, 6)
+    ]
+    assert all(s["startTime"] == "10:00" and s["endTime"] == "19:24" for s in weekday_openings)
+    assert all(s["startTime"] == "09:00" and s["endTime"] == "18:24" for s in weekend_openings)
+
+
+def test_solver_handles_14_day_horizon():
+    payload = base_payload()
+    payload["days"] = [
+        {"date": f"2026-12-{7 + i:02d}", "dayOfWeek": (1 + i) % 7}
+        for i in range(14)
+    ]
+    result = solve_schedule(payload)
+    assert result["success"] is True
+    assert len(result["shifts"]) == 4 * 14

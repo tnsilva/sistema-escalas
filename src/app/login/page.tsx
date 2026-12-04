@@ -1,4 +1,10 @@
+import Link from 'next/link';
+import { Lock, Mail, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { MogescaLogo } from '@/components/ui/MogescaLogo';
 import { loginAction } from '@/app/actions';
+import { AlertBanner } from '@/components/feedback/Feedback';
+import { Button } from '@/components/ui/Button';
+import { FieldLabel, Input } from '@/components/ui/FormControls';
 
 export default function LoginPage({
   searchParams,
@@ -6,50 +12,133 @@ export default function LoginPage({
   searchParams: { error?: string; redirectTo?: string };
 }) {
   return (
-    <div className="min-h-[70vh] flex items-center justify-center">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Entrar no sistema</h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Acesso por perfil de usuario com trilha de auditoria.
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background">
+      {/* Left Brand Column */}
+      <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-10 bg-secondary text-secondary-foreground border-r border-border">
+        <Link href="/" className="inline-flex items-center text-white">
+          <MogescaLogo size="md" darkText />
+        </Link>
+
+        <div className="space-y-6 max-w-md">
+          <h1 className="font-display text-3xl font-bold leading-tight text-white">
+            Planejamento de escalas com precisão operacional.
+          </h1>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Gerencie turnos, cobertura por faixa horária, regras trabalhistas e múltiplas
+            unidades em um só lugar.
           </p>
+          <ul className="space-y-3 text-xs text-slate-200">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Validação automática antes de publicar</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Exportação instantânea em CSV, Excel e PDF</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Controle por perfil e histórico completo de versões</span>
+            </li>
+          </ul>
         </div>
 
-        {searchParams.error === '1' && (
-          <div className="bg-rose-50 border border-rose-300 rounded-lg p-3 text-sm text-rose-700">
-            Email ou senha invalidos.
-          </div>
-        )}
+        <p className="text-xs text-slate-400">
+          Mogesca • Motor Gerador de Escalas — Segurança por perfil e auditoria contínua
+        </p>
+      </div>
 
-        <form action={loginAction} className="space-y-3">
-          <input type="hidden" name="redirectTo" value={searchParams.redirectTo || '/dashboard'} />
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-            <input
-              name="email"
-              type="email"
-              placeholder="admin@local"
-              required
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Senha</label>
-            <input
-              name="password"
-              type="password"
-              placeholder="******"
-              required
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-indigo-700"
+      {/* Right Auth Form */}
+      <div className="lg:col-span-7 flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-[420px] space-y-6">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-foreground"
           >
-            Entrar
-          </button>
-        </form>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Voltar para a página inicial</span>
+          </Link>
+
+          <div className="bg-surface border border-border rounded-2xl shadow-card p-6 sm:p-8 space-y-5">
+            <div>
+              <h2 className="font-display text-xl font-bold text-foreground">Entrar no sistema</h2>
+              <p className="text-xs text-text-secondary mt-1">
+                Acesse o painel da sua empresa ou rede de lojas.
+              </p>
+            </div>
+
+            {searchParams.error === '1' && (
+              <AlertBanner
+                variant="danger"
+                title="Credenciais inválidas"
+                description="Verifique o e-mail e a senha informados e tente novamente."
+              />
+            )}
+
+            <form action={loginAction} className="space-y-4">
+              <input
+                type="hidden"
+                name="redirectTo"
+                value={searchParams.redirectTo || '/dashboard'}
+              />
+
+              <div>
+                <FieldLabel htmlFor="login-email" required>
+                  E-mail
+                </FieldLabel>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-text-muted absolute left-3 top-2.5 pointer-events-none" />
+                  <Input
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    placeholder="admin@local"
+                    required
+                    autoComplete="email"
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="login-password" className="text-xs font-medium text-text-secondary">
+                    Senha <span className="text-danger">*</span>
+                  </label>
+                  <Link
+                    href="/recuperar-senha"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Esqueci minha senha
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-text-muted absolute left-3 top-2.5 pointer-events-none" />
+                  <Input
+                    id="login-password"
+                    name="password"
+                    type="password"
+                    placeholder="******"
+                    required
+                    autoComplete="current-password"
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+
+              <Button type="submit" variant="primary" size="lg" className="w-full">
+                Entrar
+              </Button>
+            </form>
+
+            <div className="pt-4 border-t border-border text-center text-xs text-text-secondary">
+              Ainda não tem conta?{' '}
+              <Link href="/cadastro" className="font-semibold text-primary hover:underline">
+                Criar conta gratuita
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

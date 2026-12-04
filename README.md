@@ -1,6 +1,6 @@
-# Sistema Inteligente de Escalas - Sorveteria
+# Mogesca — Motor Gerador de Escalas
 
-Sistema local para planejamento de escalas com:
+Plataforma SaaS multi-unidade para planejamento, validação e gestão inteligente de escalas de trabalho com:
 
 - Next.js (App Router) + TypeScript
 - SQLite + Prisma

@@ -1,3 +1,4 @@
+import { Database, Download, CheckCircle2, Settings, Palette, Shield } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireRouteRole } from '@/lib/auth';
 import {
@@ -10,6 +11,10 @@ import {
   updateThemeAction,
   verifyBackupAction,
 } from '../actions';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 
 export default async function ConfiguracoesPage() {
   await requireRouteRole('GERENTE');
@@ -26,142 +31,336 @@ export default async function ConfiguracoesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <h2 className="text-lg font-bold mb-3">Configuracoes gerais da loja</h2>
-        <form action={updateStoreConfigAction} className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input name="storeName" defaultValue={config.storeName} className="border rounded-lg px-3 py-2 text-sm" />
-          <select name="regimeType" defaultValue={config.regimeType} className="border rounded-lg px-3 py-2 text-sm">
-            <option value="5x2">5x2</option>
-            <option value="6x1">6x1</option>
-          </select>
-          <input name="defaultWeeklyHours" type="number" defaultValue={config.defaultWeeklyHours} className="border rounded-lg px-3 py-2 text-sm" />
-          <select name="seasonMode" defaultValue={config.seasonMode} className="border rounded-lg px-3 py-2 text-sm">
-            <option value="NORMAL">NORMAL</option>
-            <option value="VERAO">VERAO</option>
-            <option value="INVERNO">INVERNO</option>
-          </select>
-          <input name="minOpeningStaff" type="number" defaultValue={config.minOpeningStaff} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="minClosingStaff" type="number" defaultValue={config.minClosingStaff} className="border rounded-lg px-3 py-2 text-sm" />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="consecutiveDaysOff" defaultChecked={config.consecutiveDaysOff} /> Folga consecutiva</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requireCashierClosing" defaultChecked={config.requireCashierClosing} /> Caixa no fechamento</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="supervisorPairRule" defaultChecked={config.supervisorPairRule} /> Supervisao exclusiva</label>
-          <input name="maxConsecutiveDays" type="number" defaultValue={config.maxConsecutiveDays} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="maxWeeklyHours" type="number" defaultValue={config.maxWeeklyHours} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="maxDailyHours" type="number" defaultValue={config.maxDailyHours} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="minRestHours" type="number" defaultValue={config.minRestHours} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="legalNightStart" defaultValue={config.legalNightStart} className="border rounded-lg px-3 py-2 text-sm" />
-          <input name="maxNightShiftsPerWeek" type="number" defaultValue={config.maxNightShiftsPerWeek} className="border rounded-lg px-3 py-2 text-sm" />
-          <button type="submit" className="md:col-span-4 bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">Salvar configuracoes</button>
-        </form>
+      <div>
+        <h1 className="text-2xl sm:text-[28px] font-semibold text-foreground tracking-tight">
+          Configurações do sistema
+        </h1>
+        <p className="text-sm text-text-secondary mt-0.5">
+          Parâmetros gerais, aparência, regras trabalhistas, backup e restauração do banco de dados.
+        </p>
       </div>
 
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <h2 className="text-lg font-bold">Politica de cobertura e backup automatico</h2>
-        <form action={updateBackupPolicyAction} className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <label className="flex items-center gap-2 text-sm md:col-span-3">
-            <input type="checkbox" name="backupAutoEnabled" defaultChecked={settings?.backupAutoEnabled || false} />
-            Habilitar backup automatico
-          </label>
-          <input name="backupIntervalHours" type="number" defaultValue={settings?.backupIntervalHours || 24} className="border rounded-lg px-3 py-2 text-sm" placeholder="Intervalo em horas" />
-          <input name="backupRetentionDays" type="number" defaultValue={settings?.backupRetentionDays || 30} className="border rounded-lg px-3 py-2 text-sm" placeholder="Retencao em dias" />
-          <select name="coverageGranularity" defaultValue={String(settings?.coverageGranularity || 30)} className="border rounded-lg px-3 py-2 text-sm">
-            <option value="30">Cobertura 30 minutos</option>
-            <option value="60">Cobertura 60 minutos</option>
-          </select>
-          <input name="defaultBreakMinutes" type="number" defaultValue={settings?.defaultBreakMinutes || 60} className="border rounded-lg px-3 py-2 text-sm" placeholder="Intervalo padrao" />
-          <button type="submit" className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">
-            Salvar politica
-          </button>
-        </form>
+      {/* Geral e Jornada */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Settings className="w-4 h-4 text-primary" />
+            <div>
+              <CardTitle>Configurações gerais da loja</CardTitle>
+              <CardDescription>Regime padrão, limites diários/semanais e regras operacionais</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form action={updateStoreConfigAction} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <FieldLabel htmlFor="c-store">Nome da loja</FieldLabel>
+              <Input id="c-store" name="storeName" defaultValue={config.storeName} />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-reg">Regime</FieldLabel>
+              <Select id="c-reg" name="regimeType" defaultValue={config.regimeType}>
+                <option value="5x2">5x2</option>
+                <option value="6x1">6x1</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-wh">Carga semanal (h)</FieldLabel>
+              <Input id="c-wh" name="defaultWeeklyHours" type="number" defaultValue={config.defaultWeeklyHours} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-season">Sazonalidade</FieldLabel>
+              <Select id="c-season" name="seasonMode" defaultValue={config.seasonMode}>
+                <option value="NORMAL">NORMAL</option>
+                <option value="VERAO">VERÃO</option>
+                <option value="INVERNO">INVERNO</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-open">Mín. abertura</FieldLabel>
+              <Input id="c-open" name="minOpeningStaff" type="number" defaultValue={config.minOpeningStaff} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-close">Mín. fechamento</FieldLabel>
+              <Input id="c-close" name="minClosingStaff" type="number" defaultValue={config.minClosingStaff} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-cons">Máx. dias consecutivos</FieldLabel>
+              <Input id="c-cons" name="maxConsecutiveDays" type="number" defaultValue={config.maxConsecutiveDays} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-maxwh">Máx. horas semanais</FieldLabel>
+              <Input id="c-maxwh" name="maxWeeklyHours" type="number" defaultValue={config.maxWeeklyHours} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-maxdh">Máx. horas diárias</FieldLabel>
+              <Input id="c-maxdh" name="maxDailyHours" type="number" defaultValue={config.maxDailyHours} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-rest">Descanso mínimo (h)</FieldLabel>
+              <Input id="c-rest" name="minRestHours" type="number" defaultValue={config.minRestHours} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-night">Início noturno</FieldLabel>
+              <Input id="c-night" name="legalNightStart" defaultValue={config.legalNightStart} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="c-maxnight">Máx. noturnos/sem</FieldLabel>
+              <Input id="c-maxnight" name="maxNightShiftsPerWeek" type="number" defaultValue={config.maxNightShiftsPerWeek} className="tabular-nums" />
+            </div>
 
-        <form action={runAutoBackupAction}>
-          <button type="submit" className="bg-slate-700 text-white rounded-lg px-4 py-2 text-sm font-semibold">
-            Executar verificacao de backup automatico agora
-          </button>
-        </form>
+            <div className="sm:col-span-2 md:col-span-4 flex flex-wrap gap-6 pt-2">
+              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input type="checkbox" name="consecutiveDaysOff" defaultChecked={config.consecutiveDaysOff} />
+                <span>Folga consecutiva</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input type="checkbox" name="requireCashierClosing" defaultChecked={config.requireCashierClosing} />
+                <span>Caixa no fechamento</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input type="checkbox" name="supervisorPairRule" defaultChecked={config.supervisorPairRule} />
+                <span>Supervisão exclusiva</span>
+              </label>
+            </div>
 
-        <div>
-          <h3 className="font-semibold mb-2">Historico da automacao</h3>
-          <ul className="space-y-1 text-sm">
-            {backupRuns.map((job) => (
-              <li key={job.id}>
-                {new Date(job.createdAt).toLocaleString('pt-BR')} • {job.trigger} • {job.status} • {job.details}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+            <div className="sm:col-span-2 md:col-span-4">
+              <Button type="submit" variant="primary">
+                Salvar configurações
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <h2 className="text-lg font-bold">Parametros legais (sem hardcode)</h2>
-        <form action={saveLaborRuleParamAction} className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input name="code" placeholder="Codigo (ex: MAX_WEEKLY_HOURS)" className="border rounded-lg px-3 py-2 text-sm" required />
-          <input name="value" placeholder="Valor" className="border rounded-lg px-3 py-2 text-sm" required />
-          <select name="valueType" className="border rounded-lg px-3 py-2 text-sm" defaultValue="NUMBER">
-            <option value="NUMBER">NUMBER</option>
-            <option value="BOOLEAN">BOOLEAN</option>
-            <option value="STRING">STRING</option>
-          </select>
-          <input name="description" placeholder="Descricao" className="border rounded-lg px-3 py-2 text-sm" />
-          <button type="submit" className="md:col-span-4 bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">
-            Salvar parametro
-          </button>
-        </form>
+      {/* Parâmetros legais + Aparência */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <Card className="lg:col-span-8">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-primary" />
+              <div>
+                <CardTitle>Parâmetros legais configuráveis</CardTitle>
+                <CardDescription>Valores dinâmicos aplicados na validação das escalas</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form action={saveLaborRuleParamAction} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <div>
+                <FieldLabel htmlFor="lp-code" required>Código</FieldLabel>
+                <Input id="lp-code" name="code" placeholder="MAX_WEEKLY_HOURS" required />
+              </div>
+              <div>
+                <FieldLabel htmlFor="lp-val" required>Valor</FieldLabel>
+                <Input id="lp-val" name="value" placeholder="44" required />
+              </div>
+              <div>
+                <FieldLabel htmlFor="lp-type">Tipo</FieldLabel>
+                <Select id="lp-type" name="valueType" defaultValue="NUMBER">
+                  <option value="NUMBER">NUMBER</option>
+                  <option value="BOOLEAN">BOOLEAN</option>
+                  <option value="STRING">STRING</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="lp-desc">Descrição</FieldLabel>
+                <Input id="lp-desc" name="description" placeholder="Descrição" />
+              </div>
+              <div className="sm:col-span-4">
+                <Button type="submit" variant="primary" size="sm">
+                  Salvar parâmetro
+                </Button>
+              </div>
+            </form>
 
-        <ul className="space-y-1 text-sm">
-          {laborParams.map((p) => (
-            <li key={p.id}>
-              {p.code} = {p.value} ({p.valueType}) {p.active ? 'ATIVO' : 'INATIVO'}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <h2 className="text-lg font-bold mb-3">Tema</h2>
-        <form action={updateThemeAction} className="flex items-center gap-3">
-          <select name="theme" defaultValue={settings?.theme || 'light'} className="border rounded-lg px-3 py-2 text-sm">
-            <option value="light">Claro</option>
-            <option value="dark">Escuro</option>
-          </select>
-          <button type="submit" className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">Aplicar tema</button>
-        </form>
-      </div>
-
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <h2 className="text-lg font-bold">Backup e restauracao</h2>
-        <form action={createBackupAction}>
-          <button type="submit" className="bg-emerald-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">Gerar backup manual</button>
-        </form>
-
-        <form action={restoreBackupAction} className="flex flex-wrap items-center gap-3">
-          <input type="file" name="backupFile" accept=".db" required className="text-sm" />
-          <button type="submit" className="bg-amber-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">Restaurar backup</button>
-        </form>
-
-        <div>
-          <h3 className="font-semibold mb-2">Historico de backups</h3>
-          <ul className="space-y-1 text-sm">
-            {backups.map((b) => (
-              <li key={b.id} className="flex items-center justify-between gap-3">
-                <span>
-                  {b.fileName} • {(b.sizeBytes / 1024).toFixed(1)} KB • {new Date(b.createdAt).toLocaleString('pt-BR')} • {b.status}
-                </span>
-                <div className="flex items-center gap-3">
-                  <a href={`/api/backups/${b.id}`} className="text-indigo-600 hover:underline font-semibold">
-                    Download
-                  </a>
-                  <form action={verifyBackupAction.bind(null, b.id)}>
-                    <button type="submit" className="text-emerald-700 hover:underline font-semibold">
-                      Verificar
-                    </button>
-                  </form>
+            <div className="space-y-2">
+              {laborParams.map((p) => (
+                <div
+                  key={p.id}
+                  className="p-2.5 rounded-lg border border-border bg-surface-secondary/40 flex items-center justify-between text-xs"
+                >
+                  <span className="font-mono text-foreground">
+                    {p.code} = <strong>{p.value}</strong> ({p.valueType})
+                  </span>
+                  <Badge variant={p.active ? 'success' : 'neutral'}>
+                    {p.active ? 'ATIVO' : 'INATIVO'}
+                  </Badge>
                 </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-4">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4 text-primary" />
+              <div>
+                <CardTitle>Aparência padrão</CardTitle>
+                <CardDescription>Tema padrão salvo nas preferências da loja</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form action={updateThemeAction} className="space-y-3">
+              <div>
+                <FieldLabel htmlFor="cfg-theme">Tema</FieldLabel>
+                <Select id="cfg-theme" name="theme" defaultValue={settings?.theme || 'light'}>
+                  <option value="light">Claro</option>
+                  <option value="dark">Escuro</option>
+                </Select>
+              </div>
+              <Button type="submit" variant="primary" size="sm">
+                Aplicar tema
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Backup e Restauração */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Database className="w-4 h-4 text-primary" />
+            <div>
+              <CardTitle>Backup, política automática e restauração</CardTitle>
+              <CardDescription>
+                Proteja os dados do banco SQLite com backups manuais ou automáticos e verificação de integridade.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <form action={updateBackupPolicyAction} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
+            <div className="sm:col-span-2 md:col-span-4">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="backupAutoEnabled"
+                  defaultChecked={settings?.backupAutoEnabled || false}
+                />
+                <span>Habilitar backup automático</span>
+              </label>
+            </div>
+            <div>
+              <FieldLabel htmlFor="bk-int">Intervalo (horas)</FieldLabel>
+              <Input id="bk-int" name="backupIntervalHours" type="number" defaultValue={settings?.backupIntervalHours || 24} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="bk-ret">Retenção (dias)</FieldLabel>
+              <Input id="bk-ret" name="backupRetentionDays" type="number" defaultValue={settings?.backupRetentionDays || 30} className="tabular-nums" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="bk-gran">Granularidade</FieldLabel>
+              <Select id="bk-gran" name="coverageGranularity" defaultValue={String(settings?.coverageGranularity || 30)}>
+                <option value="30">Cobertura 30 minutos</option>
+                <option value="60">Cobertura 60 minutos</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="bk-brk">Intervalo padrão (min)</FieldLabel>
+              <Input id="bk-brk" name="defaultBreakMinutes" type="number" defaultValue={settings?.defaultBreakMinutes || 60} className="tabular-nums" />
+            </div>
+            <div className="sm:col-span-2 md:col-span-4 flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" size="sm">
+                Salvar política
+              </Button>
+            </div>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-border">
+            <form action={createBackupAction}>
+              <Button type="submit" variant="success" size="sm">
+                Gerar backup manual
+              </Button>
+            </form>
+            <form action={runAutoBackupAction}>
+              <Button type="submit" variant="outline" size="sm">
+                Executar verificação automática agora
+              </Button>
+            </form>
+          </div>
+
+          <form
+            action={restoreBackupAction}
+            className="flex flex-wrap items-center gap-3 p-3.5 rounded-xl border border-warning/30 bg-warning-bg/40"
+          >
+            <input type="file" name="backupFile" accept=".db" required className="text-xs text-foreground" />
+            <Button type="submit" variant="secondary" size="sm">
+              Restaurar backup (.db)
+            </Button>
+          </form>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div>
+              <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">
+                Arquivos de backup
+              </h3>
+              <div className="space-y-2">
+                {backups.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl border border-border bg-surface-secondary/40 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-foreground truncate">{b.fileName}</p>
+                      <p className="text-text-muted tabular-nums">
+                        {(b.sizeBytes / 1024).toFixed(1)} KB • {new Date(b.createdAt).toLocaleString('pt-BR')} • {b.status}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`/api/backups/${b.id}`}
+                        className="inline-flex items-center gap-1 text-primary font-medium hover:underline"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download</span>
+                      </a>
+                      <form action={verifyBackupAction.bind(null, b.id)}>
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 text-success font-medium hover:underline"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Verificar</span>
+                        </button>
+                      </form>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">
+                Execuções automáticas
+              </h3>
+              <div className="space-y-2">
+                {backupRuns.map((job) => (
+                  <div
+                    key={job.id}
+                    className="p-3 rounded-xl border border-border bg-surface-secondary/40 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant={job.status === 'SUCCESS' ? 'success' : job.status === 'ERROR' ? 'danger' : 'neutral'}>
+                        {job.status}
+                      </Badge>
+                      <span className="text-text-muted tabular-nums">
+                        {new Date(job.createdAt).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+                    <p className="text-text-secondary mt-1">
+                      {job.trigger} • {job.details}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

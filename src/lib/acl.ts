@@ -14,6 +14,11 @@ export type RouteGate = {
 
 export const ROUTE_GATES: RouteGate[] = [
   { prefix: '/dashboard', minRole: 'OPERADORA' },
+  { prefix: '/minha-escala', minRole: 'OPERADORA' },
+  { prefix: '/trocas', minRole: 'OPERADORA' },
+  { prefix: '/assistente', minRole: 'SUPERVISORA' },
+  { prefix: '/cenarios', minRole: 'SUPERVISORA' },
+  { prefix: '/equilibrio', minRole: 'SUPERVISORA' },
   { prefix: '/historico', minRole: 'OPERADORA' },
   { prefix: '/relatorios', minRole: 'OPERADORA' },
   { prefix: '/disponibilidade', minRole: 'SUPERVISORA' },
@@ -24,6 +29,9 @@ export const ROUTE_GATES: RouteGate[] = [
   { prefix: '/funcionamento', minRole: 'GERENTE' },
   { prefix: '/regras', minRole: 'GERENTE' },
   { prefix: '/configuracoes', minRole: 'GERENTE' },
+  { prefix: '/assinatura', minRole: 'GERENTE' },
+  { prefix: '/unidades', minRole: 'GERENTE' },
+  { prefix: '/backoffice', minRole: 'ADMIN' },
   { prefix: '/usuarios', minRole: 'ADMIN' },
   { prefix: '/api/jobs/backup', minRole: 'GERENTE' },
 ];

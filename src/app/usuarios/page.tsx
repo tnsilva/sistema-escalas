@@ -1,6 +1,12 @@
+import { UserPlus } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { createUserAction, toggleUserActiveAction } from '@/app/actions';
 import { requireUser } from '@/lib/auth';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
+import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
 
 export default async function UsuariosPage() {
   await requireUser('ADMIN');
@@ -9,41 +15,88 @@ export default async function UsuariosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <h2 className="text-lg font-bold mb-3">Usuarios e perfis</h2>
-        <form action={createUserAction} className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <input name="name" placeholder="Nome" className="border rounded-lg px-3 py-2 text-sm" required />
-          <input name="email" type="email" placeholder="email@local" className="border rounded-lg px-3 py-2 text-sm" required />
-          <select name="role" className="border rounded-lg px-3 py-2 text-sm" defaultValue="OPERADORA">
-            <option value="OPERADORA">OPERADORA</option>
-            <option value="SUPERVISORA">SUPERVISORA</option>
-            <option value="GERENTE">GERENTE</option>
-            <option value="ADMIN">ADMIN</option>
-          </select>
-          <input name="password" type="password" minLength={6} placeholder="Senha inicial" className="border rounded-lg px-3 py-2 text-sm" required />
-          <button type="submit" className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold">
-            Criar usuario
-          </button>
-        </form>
+      <div>
+        <h1 className="text-2xl sm:text-[28px] font-semibold text-foreground tracking-tight">
+          Usuarios e perfis
+        </h1>
+        <p className="text-sm text-text-secondary mt-0.5">
+          Controle de acesso por perfil (Operadora, Supervisora, Gerente e Admin).
+        </p>
       </div>
 
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <h3 className="font-semibold mb-2">Lista de usuarios</h3>
-        <ul className="space-y-2 text-sm">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Novo usuário</CardTitle>
+            <CardDescription>Crie contas com nível de acesso específico para a operação.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form action={createUserAction} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+            <div>
+              <FieldLabel htmlFor="u-name" required>Nome</FieldLabel>
+              <Input id="u-name" name="name" placeholder="Nome" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="u-email" required>E-mail</FieldLabel>
+              <Input id="u-email" name="email" type="email" placeholder="email@local" required />
+            </div>
+            <div>
+              <FieldLabel htmlFor="u-role">Perfil</FieldLabel>
+              <Select id="u-role" name="role" defaultValue="OPERADORA">
+                <option value="OPERADORA">OPERADORA</option>
+                <option value="SUPERVISORA">SUPERVISORA</option>
+                <option value="GERENTE">GERENTE</option>
+                <option value="ADMIN">ADMIN</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="u-pass" required>Senha inicial</FieldLabel>
+              <Input id="u-pass" name="password" type="password" minLength={6} placeholder="Mín. 6 caracteres" required />
+            </div>
+            <div>
+              <Button type="submit" variant="primary" className="w-full">
+                <UserPlus className="w-4 h-4" />
+                <span>Criar usuário</span>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardHeader>
+          <CardTitle>Lista de usuários</CardTitle>
+          <Badge variant="neutral">{users.length}</Badge>
+        </CardHeader>
+        <div className="divide-y divide-border">
           {users.map((u) => (
-            <li key={u.id} className="flex items-center justify-between border border-slate-200 rounded-lg p-2.5">
-              <span>
-                {u.name} • {u.email} • {u.role} • {u.active ? 'ATIVO' : 'INATIVO'}
-              </span>
-              <form action={toggleUserActiveAction.bind(null, u.id, u.active)}>
-                <button className="text-indigo-700 font-semibold hover:underline" type="submit">
-                  {u.active ? 'Desativar' : 'Ativar'}
-                </button>
-              </form>
-            </li>
+            <div
+              key={u.id}
+              className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-surface-secondary/40"
+            >
+              <div className="flex items-center gap-3">
+                <EmployeeAvatar name={u.name} size="sm" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">{u.name}</p>
+                  <p className="text-xs text-text-secondary">{u.email}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Badge variant="primary">{u.role}</Badge>
+                <Badge variant={u.active ? 'success' : 'neutral'}>
+                  {u.active ? 'ATIVO' : 'INATIVO'}
+                </Badge>
+                <form action={toggleUserActiveAction.bind(null, u.id, u.active)}>
+                  <Button type="submit" variant="outline" size="sm">
+                    {u.active ? 'Desativar' : 'Ativar'}
+                  </Button>
+                </form>
+              </div>
+            </div>
           ))}
-        </ul>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }

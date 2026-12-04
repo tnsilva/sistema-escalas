@@ -13,10 +13,10 @@ function hashPassword(password: string) {
 async function main() {
   await prisma.store.upsert({
     where: { id: DEFAULT_STORE_ID },
-    update: { name: 'Sorveteria Matriz' },
+    update: { name: 'Unidade Matriz' },
     create: {
       id: DEFAULT_STORE_ID,
-      name: 'Sorveteria Matriz',
+      name: 'Unidade Matriz',
       timezone: 'America/Sao_Paulo',
     },
   });
@@ -82,7 +82,7 @@ async function main() {
     create: {
       id: 'default',
       storeId: DEFAULT_STORE_ID,
-      storeName: 'Sorveteria Central',
+      storeName: 'Unidade Matriz',
       regimeType: '5x2',
       defaultWeeklyHours: 44,
       consecutiveDaysOff: true,
@@ -238,8 +238,9 @@ async function main() {
     },
   });
 
+  const shouldSeedDemo = process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO === 'true';
   const count = await prisma.employee.count();
-  if (count === 0) {
+  if (shouldSeedDemo && count === 0) {
     await prisma.employee.createMany({
       data: [
         {

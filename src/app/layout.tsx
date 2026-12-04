@@ -1,65 +1,146 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
+import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { prisma } from '@/lib/prisma';
-import { getCurrentUser, isAuthorizedRole } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { logoutAction } from '@/app/actions';
-import { NAV_ITEMS } from '@/lib/acl';
+import { ThemeProvider, ThemeMode } from '@/components/layout/ThemeProvider';
+import { AppShell } from '@/components/layout/AppShell';
+import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
+import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-jakarta',
+  weight: ['500', '600', '700', '800'],
+  display: 'swap',
+});
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://mogesca.fly.dev';
 
 export const metadata: Metadata = {
-  title: 'Sistema Inteligente de Escalas - Sorveteria',
-  description: 'Gestao operacional e geracao automatica de escalas',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'Mogesca — Motor Gerador de Escalas Multi-Unidade',
+    template: '%s | Mogesca',
+  },
+  description:
+    'Mogesca (Motor Gerador de Escalas): crie, valide e publique escalas de trabalho multi-unidade em minutos. Conformidade trabalhista automática, cobertura por faixa horária e controle para redes de lojas, varejo e serviços.',
+  keywords: [
+    'Mogesca',
+    'motor gerador de escalas',
+    'gerador de escalas de trabalho',
+    'gestão de escalas',
+    'escala 5x2 e 6x1',
+    'controle de cobertura operacional',
+    'software para redes de lojas',
+    'escala de funcionários',
+    'compliance trabalhista',
+  ],
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    url: SITE_URL,
+    siteName: 'Mogesca',
+    title: 'Mogesca — Motor Gerador de Escalas Multi-Unidade',
+    description:
+      'Reduza erros, garanta cobertura por horário e gerencie 1 ou 50+ unidades em uma única plataforma SaaS.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Mogesca — Motor Gerador de Escalas',
+    description:
+      'Planejamento automático de escalas, validação de regras e gestão multi-unidade.',
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Mogesca',
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#4F46E5' },
+    { media: '(prefers-color-scheme: dark)', color: '#0B0F19' },
+  ],
+};
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var saved = localStorage.getItem('escala-theme');
+    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+    if (isDark) document.documentElement.classList.add('dark');
+  } catch (e) {}
+})();
+`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [settings, user] = await Promise.all([
-    prisma.storeSetting.findUnique({ where: { storeId: 'default-store' } }),
-    getCurrentUser(),
+  const activeStoreId = cookies().get('mogesca_store')?.value || 'default-store';
+
+  const [settings, store, stores, user] = await Promise.all([
+    prisma.storeSetting.findUnique({ where: { storeId: activeStoreId } }).catch(() => null),
+    prisma.store.findUnique({ where: { id: activeStoreId } }).catch(() => null),
+    prisma.store.findMany({ where: { active: true }, orderBy: { createdAt: 'asc' } }).catch(() => []),
+    getCurrentUser().catch(() => null),
   ]);
-  const isDark = settings?.theme === 'dark';
+
+  const activeStore = store || stores[0] || null;
+
+  const dbTheme = (settings?.theme === 'dark' || settings?.theme === 'light'
+    ? settings.theme
+    : 'system') as ThemeMode;
 
   return (
-    <html lang="pt-BR">
-      <body
-        className={`${
-          isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-        } min-h-screen flex flex-col`}
-      >
-        <header className="bg-indigo-700 text-white shadow-md print:hidden">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-            <Link href="/" className="font-bold text-lg tracking-tight">
-              EscalaFacil Sorveteria
-            </Link>
-            <nav className="flex flex-wrap gap-2 text-sm font-medium">
-              {NAV_ITEMS.filter((item) => user && isAuthorizedRole(user.role, item.minRole)).map(
-                (item) => (
-                  <Link key={item.href} href={item.href} className="px-3 py-1.5 rounded hover:bg-indigo-600">
-                    {item.label}
-                  </Link>
-                )
-              )}
-            </nav>
-            <div className="flex items-center gap-2 text-xs">
-              {user ? (
-                <>
-                  <span className="bg-indigo-600/70 px-2 py-1 rounded">
-                    {user.name} • {user.role}
-                  </span>
-                  <form action={logoutAction}>
-                    <button className="bg-white/15 hover:bg-white/25 px-2 py-1 rounded" type="submit">
-                      Sair
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <Link href="/login" className="bg-white/15 hover:bg-white/25 px-2 py-1 rounded">
-                  Entrar
-                </Link>
-              )}
-            </div>
-          </div>
-        </header>
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6">{children}</main>
+    <html lang="pt-BR" className={`${inter.variable} ${jakarta.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="font-sans min-h-screen bg-background text-foreground overflow-x-hidden">
+        <GoogleAnalytics />
+        <PwaRegistrar />
+        <ThemeProvider defaultTheme={dbTheme}>
+          <AppShell
+            user={
+              user
+                ? {
+                    id: user.id,
+                    name: user.name,
+                    email: user.email,
+                    role: user.role,
+                  }
+                : null
+            }
+            storeName={activeStore?.name || 'Unidade Matriz'}
+            storesCount={stores.length}
+            logoutAction={logoutAction}
+          >
+            {children}
+          </AppShell>
+        </ThemeProvider>
       </body>
     </html>
   );

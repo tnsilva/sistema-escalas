@@ -22,6 +22,9 @@ type Employee = {
   canOperateCashier: boolean;
   canOpenStore: boolean;
   canCloseStore: boolean;
+  unavailableDays?: string | number[];
+  absences?: { startDate: string; endDate: string; status?: string }[];
+  skills?: string[] | { skill?: { code?: string | null; name?: string | null } | null; skillId?: string }[];
 };
 
 type Config = {
@@ -43,6 +46,7 @@ type CoverageRequirement = {
   startTime: string;
   endTime: string;
   minStaff: number;
+  requiredSkillsJson?: string;
 };
 
 type LaborRuleParam = {
@@ -76,11 +80,48 @@ function shiftDurationHours(shift: Shift) {
   return (toMinutes(shift.endTime) - toMinutes(shift.startTime)) / 60;
 }
 
+function parseJsonArray<T>(raw: string | T[] | undefined): T[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function getEmployeeSkillTokens(emp: Employee | undefined): Set<string> {
+  const tokens = new Set<string>();
+  if (!emp) return tokens;
+  if (emp.canOperateCashier) tokens.add('CAIXA');
+  if (emp.canOpenStore) tokens.add('ABERTURA');
+  if (emp.canCloseStore) tokens.add('FECHAMENTO');
+  if (Array.isArray(emp.skills)) {
+    for (const entry of emp.skills) {
+      if (typeof entry === 'string') {
+        tokens.add(entry.toUpperCase());
+      } else {
+        if (entry.skill?.code) tokens.add(entry.skill.code.toUpperCase());
+        if (entry.skill?.name) tokens.add(entry.skill.name.toUpperCase());
+        if (entry.skillId) tokens.add(entry.skillId.toUpperCase());
+      }
+    }
+  }
+  return tokens;
+}
+
 function coversSlot(shift: Shift, slotStart: number, slotEnd: number) {
   if (!shift.startTime || !shift.endTime || shift.shiftType === 'FOLGA') return false;
   const start = toMinutes(shift.startTime);
   const end = toMinutes(shift.endTime);
-  return start <= slotStart && end >= slotEnd;
+  if (start > slotStart || end < slotEnd) return false;
+  if (shift.breakStart && shift.breakEnd) {
+    const bStart = toMinutes(shift.breakStart);
+    const bEnd = toMinutes(shift.breakEnd);
+    if (slotStart < bEnd && slotEnd > bStart) return false;
+  }
+  return true;
 }
 
 export function validateScheduleShifts(
@@ -172,13 +213,43 @@ export function validateScheduleShifts(
       }
     }
 
+    if (employees.length >= 4 && off.length > Math.floor(employees.length / 2)) {
+      warnings.push({
+        date,
+        severity: 'WARNING',
+        message: `${off.length} de ${employees.length} colaboradores de folga no mesmo dia — risco de sobrecarga na equipe.`,
+      });
+    }
+
     for (const shift of dayShifts) {
+      const emp = empMap.get(shift.employeeId);
+      if (shift.shiftType !== 'FOLGA' && emp) {
+        const unavailDays = parseJsonArray<number>(emp.unavailableDays);
+        if (unavailDays.includes(shift.dayOfWeek)) {
+          warnings.push({
+            date,
+            severity: 'ERROR',
+            message: `${emp.name} escalada em dia de indisponibilidade obrigatoria.`,
+          });
+        }
+        const activeAbsence = (emp.absences || []).find(
+          (a) => (!a.status || a.status === 'ATIVA') && date >= a.startDate && date <= a.endDate
+        );
+        if (activeAbsence) {
+          warnings.push({
+            date,
+            severity: 'ERROR',
+            message: `${emp.name} escalada durante ausencia/ferias (${activeAbsence.startDate} a ${activeAbsence.endDate}).`,
+          });
+        }
+      }
+
       const dailyHours = shiftDurationHours(shift);
       if (dailyHours > maxDailyHours) {
         warnings.push({
           date,
           severity: 'ERROR',
-          message: `${empMap.get(shift.employeeId)?.name || 'Funcionario'} excedeu o limite diario de ${maxDailyHours}h.`,
+          message: `${emp?.name || 'Funcionario'} excedeu o limite diario de ${maxDailyHours}h.`,
         });
       }
     }
@@ -193,16 +264,32 @@ export function validateScheduleShifts(
     for (const req of activeRequirements) {
       const start = toMinutes(req.startTime);
       const end = toMinutes(req.endTime);
+      const requiredSkills = parseJsonArray<string>(req.requiredSkillsJson).map((s) =>
+        String(s).toUpperCase()
+      );
       for (let slot = start; slot < end; slot += 30) {
         const slotStart = slot;
         const slotEnd = Math.min(slot + 30, end);
-        const assigned = dayShifts.filter((s) => coversSlot(s, slotStart, slotEnd)).length;
+        const coveringShifts = dayShifts.filter((s) => coversSlot(s, slotStart, slotEnd));
+        const assigned = coveringShifts.length;
         if (assigned < req.minStaff) {
           warnings.push({
             date,
             severity: 'ERROR',
             message: `Cobertura insuficiente em ${fromMinutes(slotStart)}-${fromMinutes(slotEnd)}: ${assigned}/${req.minStaff}.`,
           });
+        }
+        for (const reqSkill of requiredSkills) {
+          const hasSkill = coveringShifts.some((s) =>
+            getEmployeeSkillTokens(empMap.get(s.employeeId)).has(reqSkill)
+          );
+          if (!hasSkill) {
+            warnings.push({
+              date,
+              severity: 'ERROR',
+              message: `Habilidade obrigatoria (${reqSkill}) sem cobertura em ${fromMinutes(slotStart)}-${fromMinutes(slotEnd)}.`,
+            });
+          }
         }
       }
     }
@@ -278,6 +365,23 @@ export function validateScheduleShifts(
         severity: 'WARNING',
         message: `${emp.name} excedeu o limite recomendado de ${maxNightShifts} fechamentos na semana.`,
       });
+    }
+
+    const sundays = empShifts.filter((s) => s.dayOfWeek === 0);
+    let consecutiveSundays = 0;
+    for (const sun of sundays) {
+      if (sun.shiftType !== 'FOLGA') {
+        consecutiveSundays += 1;
+        if (consecutiveSundays >= 2) {
+          warnings.push({
+            date: sun.date,
+            severity: 'WARNING',
+            message: `${emp.name} trabalhou ${consecutiveSundays} domingos seguidos sem folga dominical.`,
+          });
+        }
+      } else {
+        consecutiveSundays = 0;
+      }
     }
   }
 

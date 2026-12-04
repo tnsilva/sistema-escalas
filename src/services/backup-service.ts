@@ -34,7 +34,7 @@ export async function createSqliteBackup(): Promise<{
   await fs.mkdir(BACKUP_DIR, { recursive: true });
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const fileName = `sorveteria-backup-${stamp}.db`;
+  const fileName = `mogesca-backup-${stamp}.db`;
   const backupPath = path.join(BACKUP_DIR, fileName);
 
   await fs.copyFile(dbPath, backupPath);
@@ -56,6 +56,11 @@ export async function restoreSqliteBackupFromFileContent(
 ): Promise<void> {
   if (!fileName.endsWith('.db')) {
     throw new Error('Arquivo invalido: envie um arquivo .db');
+  }
+
+  const sqliteHeader = 'SQLite format 3\0';
+  if (fileContent.length < 16 || fileContent.subarray(0, 16).toString('utf8') !== sqliteHeader) {
+    throw new Error('Arquivo invalido: formato SQLite nao reconhecido.');
   }
 
   const dbPath = resolveDatabasePath();
@@ -81,7 +86,12 @@ export async function restoreSqliteBackupFromFileContent(
 }
 
 export async function readBackupFile(filePath: string): Promise<Buffer> {
-  return fs.readFile(filePath);
+  const resolved = path.resolve(filePath);
+  const allowedDir = path.resolve(BACKUP_DIR);
+  if (!resolved.startsWith(`${allowedDir}${path.sep}`)) {
+    throw new Error('Caminho de backup invalido.');
+  }
+  return fs.readFile(resolved);
 }
 
 export async function verifyBackupIntegrity(filePath: string, expectedChecksum?: string | null) {

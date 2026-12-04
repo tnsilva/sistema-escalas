@@ -13,29 +13,47 @@ type OptimizerShift = {
   breakEnd: string | null;
 };
 
-export async function generateAutomaticSchedule(startDateStr: string, title: string) {
-  const [employees, config, settings, absences, contracts, coverageRequirements, rules, laborParams] =
-    await Promise.all([
+export async function generateAutomaticSchedule(
+  startDateStr: string,
+  title: string,
+  storeId = 'default-store',
+  numDays = 7
+) {
+  const safeDays = Math.min(31, Math.max(7, numDays));
+
+  const [
+    employees,
+    configByStore,
+    defaultConfig,
+    settings,
+    absences,
+    contracts,
+    coverageRequirements,
+    rules,
+    laborParams,
+    shiftTemplates,
+  ] = await Promise.all([
     prisma.employee.findMany({
-      where: { active: true, storeId: 'default-store' },
+      where: { active: true, storeId },
       orderBy: { createdAt: 'asc' },
     }),
-    prisma.storeConfig.findUnique({
-      where: { id: 'default' },
-    }),
-    prisma.storeSetting.findUnique({ where: { storeId: 'default-store' } }),
-    prisma.absence.findMany({ where: { status: 'ATIVA' } }),
-    prisma.contract.findMany({ where: { isActive: true } }),
-    prisma.coverageRequirement.findMany({ where: { active: true } }),
-    prisma.scheduleRule.findMany({ where: { active: true }, orderBy: { priority: 'asc' } }),
-    prisma.laborRuleParameter.findMany({ where: { storeId: 'default-store', active: true } }),
+    prisma.storeConfig.findUnique({ where: { storeId } }),
+    prisma.storeConfig.findUnique({ where: { id: 'default' } }),
+    prisma.storeSetting.findUnique({ where: { storeId } }),
+    prisma.absence.findMany({ where: { status: 'ATIVA', employee: { storeId } } }),
+    prisma.contract.findMany({ where: { isActive: true, employee: { storeId } } }),
+    prisma.coverageRequirement.findMany({ where: { active: true, storeId } }),
+    prisma.scheduleRule.findMany({ where: { active: true, storeId }, orderBy: { priority: 'asc' } }),
+    prisma.laborRuleParameter.findMany({ where: { storeId, active: true } }),
+    prisma.shiftTemplate.findMany({ where: { storeId, active: true } }),
   ]);
 
-  if (!config) throw new Error('Configuracao da loja nao encontrada.');
+  const config = configByStore || defaultConfig;
+  if (!config) throw new Error('Configuracao da unidade nao encontrada.');
 
   const days: Array<{ date: string; dayOfWeek: number }> = [];
   const baseDate = new Date(`${startDateStr}T12:00:00`);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < safeDays; i++) {
     const d = new Date(baseDate);
     d.setDate(baseDate.getDate() + i);
     days.push({
@@ -72,6 +90,16 @@ export async function generateAutomaticSchedule(startDateStr: string, title: str
       value: p.value,
       valueType: p.valueType,
     })),
+    shiftTemplates: shiftTemplates.map((t) => ({
+      code: t.code,
+      dayType: t.dayType,
+      seasonMode: t.seasonMode,
+      startTime: t.startTime,
+      endTime: t.endTime,
+      breakStart: t.breakStart,
+      breakEnd: t.breakEnd,
+      active: t.active,
+    })),
     coverageRequirements: coverageRequirements.map((c) => ({
       dayOfWeek: c.dayOfWeek,
       specificDate: c.specificDate,
@@ -98,7 +126,7 @@ export async function generateAutomaticSchedule(startDateStr: string, title: str
   const proc = spawnSync(pythonBin, [scriptPath], {
     input: JSON.stringify(payload),
     encoding: 'utf-8',
-    timeout: 15000,
+    timeout: 20000,
   });
 
   if (proc.error || proc.status !== 0) {
@@ -115,10 +143,10 @@ export async function generateAutomaticSchedule(startDateStr: string, title: str
     };
   }
 
-  const endDateStr = days[6].date;
+  const endDateStr = days[days.length - 1].date;
   const schedule = await prisma.schedule.create({
     data: {
-      storeId: 'default-store',
+      storeId,
       title: title || `Escala ${startDateStr} a ${endDateStr}`,
       startDate: startDateStr,
       endDate: endDateStr,
@@ -135,23 +163,26 @@ export async function generateAutomaticSchedule(startDateStr: string, title: str
           endTime: s.endTime,
           breakStart: s.breakStart,
           breakEnd: s.breakEnd,
+          isManual: false,
         })),
-      },
-      logs: {
-        create: {
-          storeId: 'default-store',
-          action: 'GERACAO_AUTOMATICA',
-          details: `Escala gerada automaticamente no regime ${config.regimeType} (${config.seasonMode}).`,
-        },
       },
       versions: {
         create: {
           versionNumber: 1,
           status: 'RASCUNHO',
-          summary: 'Versao inicial gerada pelo otimizador.',
+          summary: 'Geracao inicial automatica',
           snapshotJson: JSON.stringify(result.shifts),
         },
       },
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      storeId,
+      action: 'GENERATE_SCHEDULE',
+      scheduleId: schedule.id,
+      details: `Escala "${schedule.title}" (${safeDays} dias) gerada pelo otimizador.`,
     },
   });
 

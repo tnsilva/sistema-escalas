@@ -2,6 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+:root {
+  --bg-background: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-surface-secondary: #F1F5F9;
+  --bg-surface-elevated: #FFFFFF;
+  --border-default: #E2E8F0;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-primary-light: #EEF2FF;
+  --color-primary-foreground: #FFFFFF;
+
+  --color-secondary: #1E293B;
+  --color-secondary-foreground: #FFFFFF;
+  --color-accent: #7C3AED;
+
+  --color-success: #059669;
+  --color-success-bg: #ECFDF5;
+
+  --color-warning: #D97706;
+  --color-warning-bg: #FFFBEB;
+
+  --color-danger: #DC2626;
+  --color-danger-bg: #FEF2F2;
+
+  --color-info: #2563EB;
+  --color-info-bg: #EFF6FF;
+}
+
+.dark {
+  --bg-background: #0B0F19;
+  --bg-surface: #111827;
+  --bg-surface-secondary: #1E293B;
+  --bg-surface-elevated: #1E293B;
+  --border-default: #293548;
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  --color-primary: #6366F1;
+  --color-primary-hover: #818CF8;
+  --color-primary-light: rgba(99, 102, 241, 0.16);
+  --color-primary-foreground: #FFFFFF;
+
+  --color-secondary: #334155;
+  --color-secondary-foreground: #F8FAFC;
+  --color-accent: #8B5CF6;
+
+  --color-success: #10B981;
+  --color-success-bg: rgba(16, 185, 129, 0.14);
+
+  --color-warning: #F59E0B;
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
+
+  --color-danger: #EF4444;
+  --color-danger-bg: rgba(239, 68, 68, 0.15);
+
+  --color-info: #3B82F6;
+  --color-info-bg: rgba(59, 130, 246, 0.15);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased selection:bg-primary-light selection:text-primary;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  h1 {
+    font-size: clamp(1.375rem, 1.15rem + 1.1vw, 1.75rem);
+    line-height: 1.2;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }

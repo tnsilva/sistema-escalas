@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { readBackupFile } from '@/services/backup-service';
-import { getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, isAuthorizedRole } from '@/lib/auth';
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: 'Nao autenticado.' }, { status: 401 });
+  }
+  if (!isAuthorizedRole(user.role, 'GERENTE')) {
+    return NextResponse.json({ error: 'Sem permissao.' }, { status: 403 });
   }
 
   const backup = await prisma.backupRecord.findUnique({ where: { id: params.id } });

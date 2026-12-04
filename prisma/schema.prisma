@@ -7,14 +7,28 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Store {
-  id        String   @id @default("default-store")
+model Organization {
+  id        String   @id @default(cuid())
   name      String
-  timezone  String   @default("America/Sao_Paulo")
+  slug      String   @unique
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  stores Store[]
+  users  User[]
+}
+
+model Store {
+  id             String   @id @default("default-store")
+  organizationId String?
+  name           String
+  timezone       String   @default("America/Sao_Paulo")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization         Organization?         @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   settings             StoreSetting?
   config               StoreConfig?
   employees            Employee[]
@@ -30,6 +44,10 @@ model Store {
   backups              BackupRecord[]
   backupJobs           BackupJobRun[]
   laborRuleParams      LaborRuleParameter[]
+  subscription         Subscription?
+  shiftTemplates       ShiftTemplate[]
+  swapRequests         ShiftSwapRequest[]
+  scenarios            Scenario[]
 }
 
 model StoreSetting {
@@ -50,15 +68,17 @@ model StoreSetting {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  role         String   @default("SUPERVISORA")
-  passwordHash String?
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  organizationId String?
+  email          String   @unique
+  name           String
+  role           String   @default("SUPERVISORA")
+  passwordHash   String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
+  organization       Organization?     @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   schedulesPublished ScheduleVersion[] @relation("publishedBy")
   logs               AuditLog[]
   sessions           UserSession[]
@@ -112,6 +132,8 @@ model Employee {
   availability Availability[]
   absences     Absence[]
   contracts    Contract[]
+  swapsRequested ShiftSwapRequest[] @relation("SwapRequester")
+  swapsTargeted  ShiftSwapRequest[] @relation("SwapTarget")
 }
 
 model EmployeeSkill {
@@ -190,7 +212,7 @@ model Contract {
 model StoreConfig {
   id                    String  @id @default("default")
   storeId               String  @unique @default("default-store")
-  storeName             String  @default("Sorveteria Matriz")
+  storeName             String  @default("Unidade Matriz")
   regimeType            String  @default("5x2") // "5x2" | "6x1"
   defaultWeeklyHours    Int     @default(44)
   consecutiveDaysOff    Boolean @default(true)
@@ -357,6 +379,7 @@ model Schedule {
   versions   ScheduleVersion[]
   violations ScheduleViolation[]
   logs       AuditLog[]
+  swapRequests ShiftSwapRequest[]
 }
 
 model ScheduleShift {
@@ -463,6 +486,100 @@ model BackupJobRun {
   trigger    String // AUTO | MANUAL | API
   details    String
   createdAt  DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                  String   @id @default(cuid())
+  storeId             String   @unique
+  planCode            String   @default("STARTER") // STARTER | REDE_PRO | ENTERPRISE
+  billingCycle        String   @default("MONTHLY") // MONTHLY | YEARLY
+  status              String   @default("TRIAL") // TRIAL | ACTIVE | PAST_DUE | CANCELED
+  asaasCustomerId     String?
+  asaasSubscriptionId String?  @unique
+  invoiceUrl          String?
+  billingType         String   @default("UNDEFINED") // UNDEFINED | PIX | BOLETO | CREDIT_CARD
+  priceCents          Int      @default(14900)
+  maxUnits            Int      @default(1)
+  maxEmployees        Int      @default(25)
+  aiUsedThisMonth     Int      @default(0)
+  aiUsageMonth        String?
+  currentPeriodEnd    DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  store  Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  events PaymentEvent[]
+}
+
+model PaymentEvent {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  asaasEventId   String   @unique
+  eventType      String
+  amountCents    Int?
+  status         String
+  payloadJson    String
+  createdAt      DateTime @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model ShiftTemplate {
+  id         String   @id @default(cuid())
+  storeId    String   @default("default-store")
+  code       String   // ABERTURA | INTERMEDIARIO | FECHAMENTO
+  name       String
+  dayType    String   @default("ALL") // ALL | WEEKDAY | WEEKEND_HOLIDAY
+  seasonMode String   @default("ALL") // ALL | NORMAL | VERAO | INVERNO
+  startTime  String
+  endTime    String
+  breakStart String?
+  breakEnd   String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model ShiftSwapRequest {
+  id               String   @id @default(cuid())
+  storeId          String   @default("default-store")
+  scheduleId       String
+  requesterId      String
+  targetEmployeeId String
+  date             String
+  targetDate       String?
+  reason           String?
+  status           String   @default("PENDENTE") // PENDENTE | APROVADA | RECUSADA
+  reviewedById     String?
+  reviewedAt       DateTime?
+  createdAt        DateTime @default(now())
+
+  store          Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  schedule       Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  requester      Employee @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetEmployee Employee @relation("SwapTarget", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
+}
+
+model Scenario {
+  id              String   @id @default(cuid())
+  storeId         String   @default("default-store")
+  name            String
+  description     String?
+  regimeType      String   @default("5x2")
+  seasonMode      String   @default("NORMAL")
+  weeklyHours     Int      @default(44)
+  minOpeningStaff Int      @default(2)
+  minClosingStaff Int      @default(3)
+  demandBoostPct  Int      @default(0)
+  plannedHours    Int      @default(0)
+  conflictsCount  Int      @default(0)
+  coverageScore   Int      @default(100)
+  snapshotJson    String   @default("[]")
+  createdAt       DateTime @default(now())
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }

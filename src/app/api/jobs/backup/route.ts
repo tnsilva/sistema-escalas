@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { createSqliteBackup } from '@/services/backup-service';
@@ -6,7 +7,10 @@ const DEFAULT_STORE_ID = 'default-store';
 
 export async function POST(request: Request) {
   const token = request.headers.get('x-backup-token') || '';
-  if (!process.env.BACKUP_CRON_TOKEN || token !== process.env.BACKUP_CRON_TOKEN) {
+  const expected = process.env.BACKUP_CRON_TOKEN || '';
+  const tokenBuf = Buffer.from(token, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (!expected || tokenBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(tokenBuf, expectedBuf)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 

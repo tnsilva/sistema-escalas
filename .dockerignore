@@ -1,0 +1,14 @@
+node_modules
+.next*
+.git
+.venv
+data
+test-results
+playwright-report
+.playwright
+.env
+.env*.local
+.vscode
+__pycache__
+*.pyc
+.pytest_cache

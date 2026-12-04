@@ -46,7 +46,7 @@ test('fluxo completo de escala com bloqueio de publicacao e comparacao de versoe
 
   const compareCard = page
     .locator('h4', { hasText: 'Comparacao visual de versoes' })
-    .locator('xpath=..');
+    .locator('xpath=../..');
   await expect(compareCard).toBeVisible();
   const versionSelects = compareCard.locator('select');
   await expect(versionSelects.nth(0)).toHaveValue('2');

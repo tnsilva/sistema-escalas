@@ -4,18 +4,42 @@ import { NextResponse } from 'next/server';
 import { ROUTE_GATES, ROLE_LEVEL } from '@/lib/acl';
 
 const AUTH_COOKIE = 'escala_auth';
-const AUTH_SECRET = process.env.AUTH_SECRET || 'dev-secret-change-me';
+function getAuthSecret(): string | null {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    return process.env.NODE_ENV === 'production' ? null : 'dev-secret-change-me';
+  }
+  return secret;
+}
 
-const PUBLIC_PATHS = ['/login'];
+const PUBLIC_PATHS = [
+  '/',
+  '/login',
+  '/cadastro',
+  '/recuperar-senha',
+  '/api/webhooks/asaas',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/manifest.webmanifest',
+  '/sw.js',
+  '/icon.svg',
+];
 
-function signToken(raw: string) {
-  return crypto.createHmac('sha256', AUTH_SECRET).update(raw).digest('hex');
+function signToken(raw: string, secret: string) {
+  return crypto.createHmac('sha256', secret).update(raw).digest('hex');
 }
 
 function decodeAuthCookie(value: string) {
+  const secret = getAuthSecret();
+  if (!secret) return null;
   const [token, signature] = value.split('.');
   if (!token || !signature) return null;
-  if (signToken(token) !== signature) return null;
+  const expected = signToken(token, secret);
+  const sigBuf = Buffer.from(signature, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
 
   const [userId, role, exp] = token.split('|');
   if (!userId || !role || !exp) return null;
@@ -36,7 +60,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  if (
+    PUBLIC_PATHS.some((p) =>
+      p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(`${p}/`)
+    )
+  ) {
     return NextResponse.next();
   }
 

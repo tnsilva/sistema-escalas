@@ -123,3 +123,95 @@ test('deve sinalizar extrapolacao de horas semanais por parametro legal', () => 
   const warnings = validateScheduleShifts(shifts, [employees[0]], config, [], laborParams);
   assert.ok(warnings.some((w) => w.message.includes('limite semanal de 40h')));
 });
+
+test('deve sinalizar violacao de descanso minimo legal de 11h entre jornadas', () => {
+  const shifts = [
+    {
+      employeeId: 'sup',
+      date: '2026-12-07',
+      dayOfWeek: 1,
+      shiftType: 'FECHAMENTO',
+      startTime: '14:30',
+      endTime: '23:18',
+    },
+    {
+      employeeId: 'sup',
+      date: '2026-12-08',
+      dayOfWeek: 2,
+      shiftType: 'ABERTURA',
+      startTime: '08:00',
+      endTime: '16:00',
+    },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, [employees[0]], config);
+  assert.ok(warnings.some((w) => w.message.includes('descanso minimo legal')));
+});
+
+test('deve sinalizar excesso de folgas simultaneas e domingos consecutivos trabalhados', () => {
+  const fourEmps = [
+    employees[0],
+    employees[1],
+    { id: 'e3', name: 'Emp 3', role: 'ATENDENTE', canOperateCashier: true, canOpenStore: true, canCloseStore: true },
+    { id: 'e4', name: 'Emp 4', role: 'ATENDENTE', canOperateCashier: false, canOpenStore: true, canCloseStore: true },
+  ];
+
+  const shifts = [
+    { employeeId: 'sup', date: '2026-12-06', dayOfWeek: 0, shiftType: 'ABERTURA', startTime: '09:00', endTime: '18:00' },
+    { employeeId: 'sub', date: '2026-12-06', dayOfWeek: 0, shiftType: 'FOLGA' },
+    { employeeId: 'e3', date: '2026-12-06', dayOfWeek: 0, shiftType: 'FOLGA' },
+    { employeeId: 'e4', date: '2026-12-06', dayOfWeek: 0, shiftType: 'FOLGA' },
+    { employeeId: 'sup', date: '2026-12-13', dayOfWeek: 0, shiftType: 'ABERTURA', startTime: '09:00', endTime: '18:00' },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, fourEmps, config);
+  assert.ok(warnings.some((w) => w.message.includes('colaboradores de folga no mesmo dia')));
+  assert.ok(warnings.some((w) => w.message.includes('domingos seguidos')));
+});
+
+test('deve bloquear funcionaria escalada em indisponibilidade obrigatoria ou ausencia', () => {
+  const empWithUnavail = [
+    {
+      ...employees[0],
+      unavailableDays: '[1]',
+      absences: [{ startDate: '2026-12-08', endDate: '2026-12-10', status: 'ATIVA' }],
+    },
+  ];
+  const shifts = [
+    { employeeId: 'sup', date: '2026-12-07', dayOfWeek: 1, shiftType: 'ABERTURA', startTime: '09:00', endTime: '17:00' },
+    { employeeId: 'sup', date: '2026-12-08', dayOfWeek: 2, shiftType: 'ABERTURA', startTime: '09:00', endTime: '17:00' },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, empWithUnavail, config);
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('indisponibilidade obrigatoria')));
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('ausencia/ferias')));
+});
+
+test('deve bloquear funcao/faixa sem habilidade obrigatoria exigida', () => {
+  const unskilled = [
+    { id: 'u1', name: 'Sem Caixa', role: 'ATENDENTE', canOperateCashier: false, canOpenStore: true, canCloseStore: true, skills: ['ATENDIMENTO'] },
+  ];
+  const shifts = [
+    { employeeId: 'u1', date: '2026-12-07', dayOfWeek: 1, shiftType: 'ABERTURA', startTime: '14:00', endTime: '16:00' },
+  ];
+  const coverage = [
+    { dayOfWeek: 1, specificDate: null, startTime: '14:00', endTime: '16:00', minStaff: 1, requiredSkillsJson: '["CAIXA"]' },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, unskilled, config, coverage);
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('Habilidade obrigatoria (CAIXA)')));
+});
+
+test('deve descontar intervalos simultaneos da cobertura por faixa horaria', () => {
+  const shifts = [
+    { employeeId: 'sup', date: '2026-12-07', dayOfWeek: 1, shiftType: 'ABERTURA', startTime: '09:00', endTime: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+    { employeeId: 'sub', date: '2026-12-07', dayOfWeek: 1, shiftType: 'FECHAMENTO', startTime: '09:00', endTime: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+  ];
+  const coverage = [
+    { dayOfWeek: 1, specificDate: null, startTime: '13:00', endTime: '14:00', minStaff: 1 },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, employees, config, coverage);
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('Cobertura insuficiente em 13:00-13:30: 0/1')));
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('Cobertura insuficiente em 13:30-14:00: 0/1')));
+});

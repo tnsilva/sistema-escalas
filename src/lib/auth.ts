@@ -6,7 +6,16 @@ import { ROLE_LEVEL, type UserRole } from '@/lib/acl';
 
 const AUTH_COOKIE = 'escala_auth';
 const SESSION_TTL_HOURS = 12;
-const AUTH_SECRET = process.env.AUTH_SECRET || 'dev-secret-change-me';
+function getAuthSecret(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('AUTH_SECRET environment variable is required in production.');
+    }
+    return 'dev-secret-change-me';
+  }
+  return secret;
+}
 
 function sha256(value: string) {
   return crypto.createHash('sha256').update(value).digest('hex');
@@ -27,14 +36,18 @@ export function verifyPassword(password: string, passwordHash: string | null) {
 }
 
 function signToken(raw: string) {
-  return crypto.createHmac('sha256', AUTH_SECRET).update(raw).digest('hex');
+  return crypto.createHmac('sha256', getAuthSecret()).update(raw).digest('hex');
 }
 
 function parseCookieValue(cookieValue: string) {
   const [token, signature] = cookieValue.split('.');
   if (!token || !signature) return null;
   const expected = signToken(token);
-  if (expected !== signature) return null;
+  const sigBuf = Buffer.from(signature, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
   return token;
 }
 
