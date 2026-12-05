@@ -9,7 +9,7 @@ if [ ! -f /app/data/sorveteria.db ]; then
   npx tsx prisma/seed.ts
 else
   echo "[entrypoint] Existing SQLite database found. Syncing schema..."
-  npx prisma db push --skip-generate
+  npx prisma db push --skip-generate --accept-data-loss
 fi
 
 echo "[entrypoint] Starting Next.js server..."
