@@ -107,7 +107,7 @@ const NAV_GROUPS: NavGroup[] = [
     group: 'EQUIPE',
     items: [
       {
-        href: '/funcionarias',
+        href: '/colaboradores',
         label: 'Colaboradores',
         minRole: 'SUPERVISORA',
         icon: <Users className="w-4 h-4 shrink-0" />,
@@ -224,7 +224,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/cenarios': 'Simulador de cenários',
   '/equilibrio': 'Equilíbrio e substituições',
   '/assistente': 'Assistente de planejamento',
-  '/funcionarias': 'Colaboradores',
+  '/colaboradores': 'Colaboradores',
   '/disponibilidade': 'Disponibilidade',
   '/jornadas': 'Jornadas e regimes',
   '/funcionamento': 'Funcionamento da unidade',

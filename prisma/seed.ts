@@ -245,7 +245,7 @@ async function main() {
       data: [
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 01',
+          name: 'Colaborador 01',
           role: 'SUPERVISORA',
           canOperateCashier: true,
           canOpenStore: true,
@@ -254,7 +254,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 02',
+          name: 'Colaborador 02',
           role: 'SUBSTITUTA',
           canOperateCashier: true,
           canOpenStore: true,
@@ -263,7 +263,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 03',
+          name: 'Colaborador 03',
           role: 'CAIXA',
           canOperateCashier: true,
           canOpenStore: false,
@@ -272,7 +272,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 04',
+          name: 'Colaborador 04',
           role: 'ATENDENTE',
           canOperateCashier: false,
           canOpenStore: true,
@@ -281,7 +281,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 05',
+          name: 'Colaborador 05',
           role: 'ATENDENTE',
           canOperateCashier: false,
           canOpenStore: true,
@@ -290,7 +290,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 06',
+          name: 'Colaborador 06',
           role: 'ATENDENTE',
           canOperateCashier: false,
           canOpenStore: false,
@@ -299,7 +299,7 @@ async function main() {
         },
         {
           storeId: DEFAULT_STORE_ID,
-          name: 'Funcionaria 07',
+          name: 'Colaborador 07',
           role: 'ATENDENTE',
           canOperateCashier: false,
           canOpenStore: false,
@@ -383,7 +383,7 @@ async function main() {
           title: 'Caixa no Fechamento',
           ruleType: 'FIXED',
           category: 'COBERTURA',
-          description: 'Pelo menos 1 funcionaria habilitada no caixa deve estar no turno de fechamento.',
+          description: 'Pelo menos 1 colaborador habilitado no caixa deve estar no turno de fechamento.',
           isHardRule: true,
           priority: 1,
         },

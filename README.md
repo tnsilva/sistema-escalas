@@ -104,7 +104,7 @@ Se houver firewall, liberar porta TCP 3000 para rede privada.
 
 - /login
 - /dashboard
-- /funcionarias
+- /colaboradores
 - /disponibilidade
 - /jornadas
 - /funcionamento

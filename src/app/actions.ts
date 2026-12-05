@@ -18,8 +18,11 @@ import { getStoreEntitlements } from '@/lib/plan-guard';
 import {
   checkRateLimit,
   getClientIpFromHeaders,
+  isValidCpfCnpj,
+  isValidEmail,
   resetRateLimit,
   sanitizeRedirectPath,
+  withConcurrencyLimit,
 } from '@/lib/security';
 
 const DEFAULT_STORE_ID = 'default-store';
@@ -165,7 +168,7 @@ export async function createEmployeeAction(formData: FormData) {
   ]);
 
   if (sub && sub.maxEmployees > 0 && activeCount >= sub.maxEmployees) {
-    redirect('/funcionarias?error=limit');
+    redirect('/colaboradores?error=limit');
   }
 
   await prisma.employee.create({
@@ -182,7 +185,7 @@ export async function createEmployeeAction(formData: FormData) {
     },
   });
 
-  revalidatePath('/funcionarias');
+  revalidatePath('/colaboradores');
   revalidatePath('/dashboard');
 }
 
@@ -194,7 +197,7 @@ export async function toggleEmployeeActiveAction(id: string, active: boolean) {
     data: { active: !active },
   });
 
-  revalidatePath('/funcionarias');
+  revalidatePath('/colaboradores');
   revalidatePath('/');
 }
 
@@ -419,12 +422,39 @@ export async function generateScheduleAction(formData: FormData) {
   }
 
   const startDate = String(formData.get('startDate'));
-  const title = String(formData.get('title') || '');
-  const numDays = Number(formData.get('numDays') || 7);
-  const res = await generateAutomaticSchedule(startDate, title, storeId, numDays);
-  revalidatePath('/escalas');
-  revalidatePath('/dashboard');
-  return res;
+  const title = String(formData.get('title') || '').slice(0, 120);
+  const rawDays = Number(formData.get('numDays') || 7);
+  const numDays = Math.min(Math.max(Number.isFinite(rawDays) ? Math.round(rawDays) : 7, 1), 31);
+
+  const genRate = checkRateLimit(`gen:${storeId}`, 6, 2 * 60 * 1000);
+  if (!genRate.allowed) {
+    return {
+      success: false as const,
+      conflicts: [
+        `Muitas gerações em sequência. Aguarde ${genRate.retryAfterSeconds}s antes de tentar novamente.`,
+      ],
+    };
+  }
+
+  try {
+    const res = await withConcurrencyLimit(`gen-store:${storeId}`, 1, () =>
+      withConcurrencyLimit('gen-global', 2, () =>
+        generateAutomaticSchedule(startDate, title, storeId, numDays)
+      )
+    );
+    revalidatePath('/escalas');
+    revalidatePath('/dashboard');
+    return res;
+  } catch (err) {
+    return {
+      success: false as const,
+      conflicts: [
+        err instanceof Error
+          ? err.message
+          : 'Sistema ocupado processando outra escala. Tente novamente em instantes.',
+      ],
+    };
+  }
 }
 
 export async function updateShiftManualAction(
@@ -864,7 +894,13 @@ export async function updateThemeAction(formData: FormData) {
 
 export async function createBackupAction() {
   const actor = await requireUser('GERENTE');
-  const backup = await createSqliteBackup();
+  const limit = checkRateLimit(`backup:${actor.id}`, 3, 5 * 60 * 1000);
+  if (!limit.allowed) {
+    throw new Error(
+      `Limite de backups manuais atingido. Aguarde ${limit.retryAfterSeconds}s antes de gerar outro.`
+    );
+  }
+  const backup = await withConcurrencyLimit('backup-global', 1, () => createSqliteBackup());
   const trigger = 'MANUAL' as const;
 
   await prisma.backupRecord.create({
@@ -1337,67 +1373,100 @@ export async function subscribeAsaasAction(formData: FormData) {
     );
   }
 
-  const billingCycle = String(formData.get('billingCycle') || 'MONTHLY') as 'MONTHLY' | 'YEARLY';
-  const billingType = String(formData.get('billingType') || 'UNDEFINED') as
-    | 'UNDEFINED'
-    | 'PIX'
-    | 'BOLETO'
-    | 'CREDIT_CARD';
-  const customerName = String(formData.get('customerName') || '').trim();
-  const customerEmail = String(formData.get('customerEmail') || '').trim();
+  const rawCycle = String(formData.get('billingCycle') || 'MONTHLY');
+  const billingCycle: 'MONTHLY' | 'YEARLY' = rawCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
+  const rawBillingType = String(formData.get('billingType') || 'UNDEFINED');
+  const allowedBillingTypes = new Set(['UNDEFINED', 'PIX', 'BOLETO', 'CREDIT_CARD']);
+  const billingType = (
+    allowedBillingTypes.has(rawBillingType) ? rawBillingType : 'UNDEFINED'
+  ) as 'UNDEFINED' | 'PIX' | 'BOLETO' | 'CREDIT_CARD';
+
+  const customerName = String(formData.get('customerName') || '').trim().slice(0, 120);
+  const customerEmail = String(formData.get('customerEmail') || '').trim().toLowerCase();
   const cpfCnpj = String(formData.get('cpfCnpj') || '').trim();
 
-  if (!customerName || !customerEmail || cpfCnpj.replace(/\D/g, '').length < 11) {
-    redirect('/assinatura?error=' + encodeURIComponent('Preencha nome/razao social, e-mail e CPF/CNPJ valido.'));
+  const subLimit = checkRateLimit(`sub:${storeId}`, 5, 10 * 60 * 1000);
+  if (!subLimit.allowed) {
+    redirect(
+      '/assinatura?error=' +
+        encodeURIComponent(
+          `Muitas tentativas de assinatura em sequência. Aguarde ${subLimit.retryAfterSeconds}s.`
+        )
+    );
+  }
+
+  if (!customerName || !isValidEmail(customerEmail) || !isValidCpfCnpj(cpfCnpj)) {
+    redirect(
+      '/assinatura?error=' +
+        encodeURIComponent('Preencha nome/razão social, e-mail válido e CPF ou CNPJ válido.')
+    );
   }
 
   const priceCents = getPlanPriceCents(plan.code, billingCycle);
 
   try {
-    const customer = await createOrFindAsaasCustomer({
-      name: customerName,
-      email: customerEmail,
-      cpfCnpj,
-    });
+    const existingSub = await prisma.subscription.findUnique({ where: { storeId } });
+    await withConcurrencyLimit(`subscription:${storeId}`, 1, async () => {
+      const customer = await createOrFindAsaasCustomer({
+        name: customerName,
+        email: customerEmail,
+        cpfCnpj,
+      });
 
-    const asaasSub = await createAsaasSubscription({
-      customerId: customer.id,
-      billingType,
-      valueReais: priceCents / 100,
-      cycle: billingCycle,
-      description: `${plan.name} (${billingCycle === 'YEARLY' ? 'Anual' : 'Mensal'})`,
-      externalReference: `${storeId}:${plan.code}`,
-    });
-
-    const invoiceUrl = await getSubscriptionLatestInvoiceUrl(asaasSub.id).catch(() => null);
-
-    await prisma.subscription.upsert({
-      where: { storeId },
-      update: {
-        planCode: plan.code,
-        billingCycle,
-        status: 'TRIAL',
-        asaasCustomerId: customer.id,
-        asaasSubscriptionId: asaasSub.id,
-        invoiceUrl,
+      const asaasSub = await createAsaasSubscription({
+        customerId: customer.id,
         billingType,
-        priceCents,
-        maxUnits: plan.maxUnits,
-        maxEmployees: plan.maxEmployees,
-      },
-      create: {
-        storeId,
-        planCode: plan.code,
-        billingCycle,
-        status: 'TRIAL',
-        asaasCustomerId: customer.id,
-        asaasSubscriptionId: asaasSub.id,
-        invoiceUrl,
-        billingType,
-        priceCents,
-        maxUnits: plan.maxUnits,
-        maxEmployees: plan.maxEmployees,
-      },
+        valueReais: priceCents / 100,
+        cycle: billingCycle,
+        description: `${plan.name} (${billingCycle === 'YEARLY' ? 'Anual' : 'Mensal'})`,
+        externalReference: `${storeId}:${plan.code}`,
+      });
+
+      const invoiceUrl = await getSubscriptionLatestInvoiceUrl(asaasSub.id).catch(() => null);
+
+      // Preserve the current billing agreement until the replacement exists.
+      if (
+        existingSub?.asaasSubscriptionId &&
+        existingSub.asaasSubscriptionId !== asaasSub.id &&
+        existingSub.status !== 'CANCELED'
+      ) {
+        const { cancelAsaasSubscription } = await import('@/services/asaas-service');
+        try {
+          await cancelAsaasSubscription(existingSub.asaasSubscriptionId);
+        } catch (error) {
+          await cancelAsaasSubscription(asaasSub.id).catch(() => undefined);
+          throw error;
+        }
+      }
+
+      await prisma.subscription.upsert({
+        where: { storeId },
+        update: {
+          planCode: plan.code,
+          billingCycle,
+          status: 'TRIAL',
+          asaasCustomerId: customer.id,
+          asaasSubscriptionId: asaasSub.id,
+          invoiceUrl,
+          billingType,
+          priceCents,
+          maxUnits: plan.maxUnits,
+          maxEmployees: plan.maxEmployees,
+        },
+        create: {
+          storeId,
+          planCode: plan.code,
+          billingCycle,
+          status: 'TRIAL',
+          asaasCustomerId: customer.id,
+          asaasSubscriptionId: asaasSub.id,
+          invoiceUrl,
+          billingType,
+          priceCents,
+          maxUnits: plan.maxUnits,
+          maxEmployees: plan.maxEmployees,
+        },
+      });
     });
 
     await prisma.auditLog.create({
@@ -1436,7 +1505,7 @@ export async function cancelSubscriptionAction() {
   if (!sub) return;
 
   if (sub.asaasSubscriptionId && isAsaasConfigured()) {
-    await cancelAsaasSubscription(sub.asaasSubscriptionId).catch(() => null);
+    await cancelAsaasSubscription(sub.asaasSubscriptionId);
   }
 
   await prisma.subscription.update({
@@ -1902,7 +1971,7 @@ export async function updateEmployeeAction(formData: FormData) {
     },
   });
 
-  revalidatePath('/funcionarias');
+  revalidatePath('/colaboradores');
   revalidatePath('/dashboard');
 }
 
@@ -1910,7 +1979,7 @@ export async function deleteEmployeeAction(id: string) {
   await requireUser('SUPERVISORA');
   const storeId = await getActiveStoreId();
   await prisma.employee.deleteMany({ where: { id, storeId } });
-  revalidatePath('/funcionarias');
+  revalidatePath('/colaboradores');
   revalidatePath('/dashboard');
 }
 

@@ -169,7 +169,7 @@ test('deve sinalizar excesso de folgas simultaneas e domingos consecutivos traba
   assert.ok(warnings.some((w) => w.message.includes('domingos seguidos')));
 });
 
-test('deve bloquear funcionaria escalada em indisponibilidade obrigatoria ou ausencia', () => {
+test('deve bloquear colaborador escalado em indisponibilidade obrigatoria ou ausencia', () => {
   const empWithUnavail = [
     {
       ...employees[0],

@@ -22,6 +22,7 @@ export const ROUTE_GATES: RouteGate[] = [
   { prefix: '/historico', minRole: 'OPERADORA' },
   { prefix: '/relatorios', minRole: 'OPERADORA' },
   { prefix: '/disponibilidade', minRole: 'SUPERVISORA' },
+  { prefix: '/colaboradores', minRole: 'SUPERVISORA' },
   { prefix: '/funcionarias', minRole: 'SUPERVISORA' },
   { prefix: '/escalas', minRole: 'SUPERVISORA' },
   { prefix: '/cobertura', minRole: 'GERENTE' },
@@ -38,7 +39,7 @@ export const ROUTE_GATES: RouteGate[] = [
 
 export const NAV_ITEMS: Array<{ href: string; label: string; minRole: UserRole }> = [
   { href: '/dashboard', label: 'Dashboard', minRole: 'OPERADORA' },
-  { href: '/funcionarias', label: 'Colaboradores', minRole: 'SUPERVISORA' },
+  { href: '/colaboradores', label: 'Colaboradores', minRole: 'SUPERVISORA' },
   { href: '/disponibilidade', label: 'Disponibilidade', minRole: 'SUPERVISORA' },
   { href: '/jornadas', label: 'Jornadas', minRole: 'GERENTE' },
   { href: '/funcionamento', label: 'Funcionamento', minRole: 'GERENTE' },

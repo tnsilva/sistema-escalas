@@ -1,3 +1,5 @@
+import { sanitizeAsaasInvoiceUrl } from '@/lib/security';
+
 export type AsaasBillingType = 'UNDEFINED' | 'PIX' | 'BOLETO' | 'CREDIT_CARD';
 
 function getAsaasBaseUrl(): string {
@@ -31,6 +33,7 @@ async function asaasFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers || {}),
     },
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -107,7 +110,7 @@ export async function getSubscriptionLatestInvoiceUrl(
   }>(`/subscriptions/${encodeURIComponent(asaasSubscriptionId)}/payments?limit=1`);
 
   const first = res.data?.[0];
-  return first?.invoiceUrl || first?.bankSlipUrl || null;
+  return sanitizeAsaasInvoiceUrl(first?.invoiceUrl || first?.bankSlipUrl || null);
 }
 
 export async function cancelAsaasSubscription(asaasSubscriptionId: string): Promise<void> {

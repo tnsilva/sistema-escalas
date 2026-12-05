@@ -202,7 +202,7 @@ export default async function DashboardPage({
                   step: '2. Cadastre a equipe',
                   desc: 'Adicione seus colaboradores, cargos e folgas.',
                   done: employees.length > 0,
-                  href: '/funcionarias',
+                  href: '/colaboradores',
                   cta: 'Cadastrar equipe',
                 },
                 {

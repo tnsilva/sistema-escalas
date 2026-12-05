@@ -25,7 +25,7 @@ export async function GET() {
     orderBy: [{ date: 'asc' }],
   });
 
-  const header = ['Data', 'Funcionaria', 'Cargo', 'Turno', 'Inicio', 'Fim', 'Intervalo'];
+  const header = ['Data', 'Colaborador', 'Cargo', 'Turno', 'Inicio', 'Fim', 'Intervalo'];
   const rows = shifts.map((s) => [
     s.date,
     s.employee.name,

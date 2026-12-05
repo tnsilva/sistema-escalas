@@ -195,7 +195,7 @@ export default async function GerarEscalaWizardPage({
                   <Users className="w-4 h-4 text-primary" />
                   {employees.length} colaborador(es) ativo(s)
                 </span>
-                <Link href="/funcionarias" className="text-xs font-medium text-primary hover:underline">
+                <Link href="/colaboradores" className="text-xs font-medium text-primary hover:underline">
                   Gerenciar equipe
                 </Link>
               </div>

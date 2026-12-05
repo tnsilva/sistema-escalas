@@ -26,14 +26,14 @@ Todas as suítes automatizadas foram executadas **após a última alteração de
 | # | Cenário Crítico Indispensável | Evidência Automatizada | Status |
 | --- | --- | --- | --- |
 | 1 | Uma escala não pode publicar sem cobertura obrigatória. | `e2e/full-flows.spec.ts` (`Publicacao bloqueada`) + `src/lib/validator.test.ts` + `publishScheduleAction` | **Aprovado** |
-| 2 | Uma funcionária não pode ser escalada em horário de indisponibilidade obrigatória. | `src/lib/validator.test.ts` (`deve bloquear funcionaria escalada em indisponibilidade obrigatoria ou ausencia`) + `optimizer/test_scheduler.py` | **Aprovado** |
+| 2 | Um colaborador não pode ser escalado em horário de indisponibilidade obrigatória. | `src/lib/validator.test.ts` (`deve bloquear colaborador escalado em indisponibilidade obrigatoria ou ausencia`) + `optimizer/test_scheduler.py` | **Aprovado** |
 | 3 | Uma pessoa sem habilidade não pode ocupar uma função que exige essa habilidade. | `src/lib/validator.test.ts` (`deve bloquear funcao/faixa sem habilidade obrigatoria exigida` e falta de caixa no fechamento) | **Aprovado** |
 | 4 | Intervalos simultâneos precisam ser descontados da cobertura. | `src/lib/validator.ts` (`coversSlot` exclui `breakStart`–`breakEnd`) + `src/lib/validator.test.ts` (`deve descontar intervalos simultaneos da cobertura por faixa horaria`) | **Aprovado** |
 | 5 | Supervisora e substituta não podem folgar simultaneamente quando a regra estiver ativa. | `src/lib/validator.test.ts` (`deve sinalizar conflito de lideranca...`) + `optimizer/test_scheduler.py` | **Aprovado** |
 | 6 | O motor precisa explicar quando não existe solução viável. | `optimizer/test_scheduler.py` (`test_solver_rejects_insufficient_team_below_4`, `test_solver_detects_total_unavailability`) | **Aprovado** |
 | 7 | Alterações manuais precisam disparar revalidação. | `src/components/ScheduleGrid.tsx` + `e2e/full-flows.spec.ts` (edição manual + bloqueio de publicação + comparação de versões) | **Aprovado** |
 | 8 | Uma empresa não pode acessar dados de outra empresa. | `src/lib/saas-isolation.test.ts` (escopo multi-tenant `organizationId`/`storeId` retorna zero vazamento entre Tenant A e Tenant B) | **Aprovado** |
-| 9 | Um downgrade não pode apagar dados ou escalas históricas. | `src/lib/saas-isolation.test.ts` (downgrade `BUSINESS` → `START` mantém funcionárias e escalas históricas intactas) | **Aprovado** |
+| 9 | Um downgrade não pode apagar dados ou escalas históricas. | `src/lib/saas-isolation.test.ts` (downgrade `BUSINESS` → `START` mantém colaboradores e escalas históricas intactas) | **Aprovado** |
 | 10 | Uma falha de pagamento ou webhook não pode liberar indevidamente um plano. | `src/lib/saas-isolation.test.ts` (token inválido `401` + `PAYMENT_OVERDUE` restringe `getStoreEntitlements`) + `e2e/mogesca-qa.spec.ts` | **Aprovado** |
 
 ---

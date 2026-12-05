@@ -116,7 +116,7 @@ export default async function EscalasPage({
         links={[
           { label: 'Horários e Turnos', href: '/funcionamento' },
           { label: 'Regras e Leis', href: '/regras' },
-          { label: 'Equipe', href: '/funcionarias' },
+          { label: 'Equipe', href: '/colaboradores' },
           { label: 'Simular Cenários', href: '/cenarios' },
         ]}
       />

@@ -25,7 +25,7 @@ export default async function AssinaturaPage({
   const [subscription, storesCount, employeesCount, events] = await Promise.all([
     prisma.subscription.findUnique({ where: { storeId: activeStoreId } }),
     prisma.store.count({ where: { active: true } }),
-    prisma.employee.count({ where: { active: true } }),
+    prisma.employee.count({ where: { storeId: activeStoreId, active: true } }),
     prisma.paymentEvent.findMany({
       where: { subscription: { storeId: activeStoreId } },
       orderBy: { createdAt: 'desc' },

@@ -157,7 +157,7 @@ export default async function DisponibilidadePage() {
           'Indisponibilidades obrigatórias e férias/ausências ativas bloqueiam automaticamente o gerador e impedem publicação se houver conflito.',
         ]}
         links={[
-          { label: 'Equipe', href: '/funcionarias' },
+          { label: 'Equipe', href: '/colaboradores' },
           { label: 'Escalas', href: '/escalas' },
         ]}
       />

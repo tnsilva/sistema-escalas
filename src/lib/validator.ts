@@ -194,7 +194,7 @@ export function validateScheduleShifts(
       warnings.push({
         date,
         severity: 'ERROR',
-        message: 'Nenhuma funcionaria habilitada para abrir a loja escalada na abertura.',
+        message: 'Nenhum colaborador habilitado para abrir a loja escalada na abertura.',
       });
     }
 
@@ -267,7 +267,7 @@ export function validateScheduleShifts(
         warnings.push({
           date,
           severity: 'ERROR',
-          message: `${emp?.name || 'Funcionario'} excedeu o limite diario de ${maxDailyHours}h.`,
+          message: `${emp?.name || 'Colaborador'} excedeu o limite diario de ${maxDailyHours}h.`,
         });
       }
       if (dailyHours > 6 && shift.breakStart && shift.breakEnd && emp) {

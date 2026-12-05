@@ -9,6 +9,7 @@ import {
 const PRIVATE_PREFIXES = [
   '/dashboard',
   '/escalas',
+  '/colaboradores',
   '/funcionarias',
   '/configuracoes',
   '/usuarios',
@@ -92,7 +93,28 @@ export function middleware(request: NextRequest) {
     }
   }
 
+  // Server Actions are POST requests on page paths rather than /api routes.
+  if (request.method === 'POST' && !pathname.startsWith('/api/')) {
+    const limit = checkRateLimit(`mw:post:${ip}`, 120, 60 * 1000);
+    if (!limit.allowed) {
+      return applySecurityHeaders(
+        new NextResponse('Limite de operações excedido. Tente novamente em instantes.', {
+          status: 429,
+          headers: { 'Retry-After': String(limit.retryAfterSeconds) },
+        })
+      );
+    }
+  }
+
   if (pathname.startsWith('/api/')) {
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    const maxBytes = pathname.startsWith('/api/backups') ? 5 * 1024 * 1024 : 2 * 1024 * 1024;
+    if (contentLength > maxBytes) {
+      return applySecurityHeaders(
+        NextResponse.json({ error: 'Payload muito grande.' }, { status: 413 })
+      );
+    }
+
     const isExternalCallback =
       pathname.startsWith('/api/webhooks/') || pathname.startsWith('/api/jobs/');
 

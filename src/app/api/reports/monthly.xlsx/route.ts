@@ -28,7 +28,7 @@ export async function GET() {
 
   const rows = shifts.map((s) => ({
     Data: sanitizeCsvCell(s.date),
-    Funcionaria: sanitizeCsvCell(s.employee.name),
+    Colaborador: sanitizeCsvCell(s.employee.name),
     Cargo: sanitizeCsvCell(s.employee.role),
     Turno: sanitizeCsvCell(s.shiftType),
     Inicio: sanitizeCsvCell(s.startTime || '-'),

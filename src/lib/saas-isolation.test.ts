@@ -74,7 +74,7 @@ test('isolamento multi-tenant, preservacao em downgrade e bloqueio por falha de 
     });
     assert.equal(tenantBForOrgA.length, 0);
 
-    // 9. Downgrade para START nao pode apagar funcionarias nem escalas historicas
+    // 9. Downgrade para START nao pode apagar colaboradores nem escalas historicas
     const start = resolvePlan('START');
     await prisma.subscription.update({
       where: { storeId: storeAId },

@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     'escala 5x2 e 6x1',
     'controle de cobertura operacional',
     'software para redes de lojas',
-    'escala de funcionários',
+    'escala de colaboradores',
     'compliance trabalhista',
   ],
   alternates: {
