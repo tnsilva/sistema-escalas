@@ -121,10 +121,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="pt-BR" className={`${inter.variable} ${jakarta.variable}`} suppressHydrationWarning>
       <head>
+        <GoogleAnalytics />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans min-h-screen bg-background text-foreground overflow-x-hidden">
-        <GoogleAnalytics />
         <PwaRegistrar />
         <ThemeProvider defaultTheme={dbTheme}>
           <ToastProvider>
