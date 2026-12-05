@@ -68,7 +68,7 @@ export const metadata: Metadata = {
     follow: true,
   },
   verification: {
-    google: 'mqHoAZdVi8AFmxQujVQ6FRJY44EdVopjWkeQLNDgP-8',
+    google: 'CTnd8SSjSMPTvYlx-TgRQhtNLu8LQd-yEt_cNE0gXlY',
   },
   appleWebApp: {
     capable: true,
