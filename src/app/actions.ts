@@ -1,6 +1,7 @@
 'use server';
 
 import crypto from 'crypto';
+import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
@@ -14,6 +15,12 @@ import {
 import { clearSession, createSession, hashPassword, requireUser, verifyPassword } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
 import { getStoreEntitlements } from '@/lib/plan-guard';
+import {
+  checkRateLimit,
+  getClientIpFromHeaders,
+  resetRateLimit,
+  sanitizeRedirectPath,
+} from '@/lib/security';
 
 const DEFAULT_STORE_ID = 'default-store';
 
@@ -49,7 +56,17 @@ async function getScheduleSnapshot(scheduleId: string): Promise<string> {
 export async function loginAction(formData: FormData) {
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
-  const redirectTo = String(formData.get('redirectTo') || '/dashboard');
+  const redirectTo = sanitizeRedirectPath(
+    String(formData.get('redirectTo') || '/dashboard'),
+    '/dashboard'
+  );
+
+  const ip = getClientIpFromHeaders(headers());
+  const rateKey = `login:${ip}:${email || 'anon'}`;
+  const limit = checkRateLimit(rateKey, 8, 10 * 60 * 1000);
+  if (!limit.allowed) {
+    redirect('/login?error=ratelimit');
+  }
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
@@ -60,8 +77,9 @@ export async function loginAction(formData: FormData) {
     redirect(`/login?error=unverified&email=${encodeURIComponent(email)}`);
   }
 
+  resetRateLimit(rateKey);
   await createSession({ id: user.id, role: user.role });
-  redirect(redirectTo.startsWith('/') ? redirectTo : '/dashboard');
+  redirect(redirectTo);
 }
 
 export async function logoutAction() {
@@ -1017,6 +1035,12 @@ export async function verifyBackupAction(backupId: string) {
 }
 
 export async function registerAction(formData: FormData) {
+  const ip = getClientIpFromHeaders(headers());
+  const regLimit = checkRateLimit(`register:${ip}`, 10, 15 * 60 * 1000);
+  if (!regLimit.allowed) {
+    redirect('/cadastro?error=ratelimit');
+  }
+
   const { sendVerificationEmail } = await import('@/lib/mailer');
   const name = String(formData.get('name') || '').trim();
   const email = String(formData.get('email') || '').trim().toLowerCase();

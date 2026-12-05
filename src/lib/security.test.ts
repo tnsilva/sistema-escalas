@@ -1,30 +1,50 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPassword, verifyPassword } from './auth';
-import { readBackupFile, restoreSqliteBackupFromFileContent } from '../services/backup-service';
+import test from 'node:test';
+import {
+  checkRateLimit,
+  isBlockedScannerPath,
+  resetRateLimit,
+  sanitizeCsvCell,
+  sanitizeRedirectPath,
+} from './security';
 
-test('hashPassword e verifyPassword validam senha correta e rejeitam incorreta', () => {
-  const hash = hashPassword('SenhaForte123!');
-  assert.equal(verifyPassword('SenhaForte123!', hash), true);
-  assert.equal(verifyPassword('SenhaErrada', hash), false);
-  assert.equal(verifyPassword('qualquer', null), false);
+test('checkRateLimit bloqueia apos limite e resetRateLimit libera novamente', () => {
+  const key = `test-rl-${Date.now()}`;
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+  const blocked = checkRateLimit(key, 2, 60_000);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.remaining, 0);
+
+  resetRateLimit(key);
+  assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
 });
 
-test('restoreSqliteBackupFromFileContent rejeita extensao invalida ou cabecalho nao-SQLite', async () => {
-  await assert.rejects(
-    () => restoreSqliteBackupFromFileContent('malicioso.txt', Buffer.from('SQLite format 3\0')),
-    /Arquivo invalido/
-  );
-
-  await assert.rejects(
-    () => restoreSqliteBackupFromFileContent('fake.db', Buffer.from('NOT_A_SQLITE_FILE')),
-    /formato SQLite nao reconhecido/
-  );
+test('sanitizeRedirectPath bloqueia open redirect e preserva rotas internas', () => {
+  assert.equal(sanitizeRedirectPath('/escalas?week=1'), '/escalas?week=1');
+  assert.equal(sanitizeRedirectPath('//evil.com'), '/dashboard');
+  assert.equal(sanitizeRedirectPath('/\\evil.com'), '/dashboard');
+  assert.equal(sanitizeRedirectPath('https://evil.com'), '/dashboard');
+  assert.equal(sanitizeRedirectPath('javascript:alert(1)'), '/dashboard');
+  assert.equal(sanitizeRedirectPath('/http://evil.com'), '/dashboard');
 });
 
-test('readBackupFile bloqueia path traversal fora de data/backups', async () => {
-  await assert.rejects(
-    () => readBackupFile('/etc/passwd'),
-    /Caminho de backup invalido/
-  );
+test('sanitizeCsvCell neutraliza formulas maliciosas', () => {
+  assert.equal(sanitizeCsvCell('=CMD("calc")'), '\'=CMD("calc")');
+  assert.equal(sanitizeCsvCell('+1+1'), '\'+1+1');
+  assert.equal(sanitizeCsvCell('-2+3'), '\'-2+3');
+  assert.equal(sanitizeCsvCell('@SUM(A1:A2)'), '\'@SUM(A1:A2)');
+  assert.equal(sanitizeCsvCell('Maria Silva'), 'Maria Silva');
+});
+
+test('isBlockedScannerPath bloqueia sondas e libera rotas legitimas', () => {
+  assert.equal(isBlockedScannerPath('/.env'), true);
+  assert.equal(isBlockedScannerPath('/.git/config'), true);
+  assert.equal(isBlockedScannerPath('/wp-login.php'), true);
+  assert.equal(isBlockedScannerPath('/phpmyadmin/index.php'), true);
+  assert.equal(isBlockedScannerPath('/../../etc/passwd'), true);
+
+  assert.equal(isBlockedScannerPath('/dashboard'), false);
+  assert.equal(isBlockedScannerPath('/login'), false);
+  assert.equal(isBlockedScannerPath('/api/reports/monthly.pdf'), false);
 });

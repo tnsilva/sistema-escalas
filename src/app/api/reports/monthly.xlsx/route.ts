@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
+import { getActiveStoreId } from '@/lib/store-context';
+import { sanitizeCsvCell } from '@/lib/security';
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -9,7 +11,11 @@ export async function GET() {
     return NextResponse.json({ error: 'Nao autenticado.' }, { status: 401 });
   }
 
-  const schedule = await prisma.schedule.findFirst({ orderBy: { createdAt: 'desc' } });
+  const storeId = await getActiveStoreId();
+  const schedule = await prisma.schedule.findFirst({
+    where: { storeId },
+    orderBy: { createdAt: 'desc' },
+  });
   if (!schedule) {
     return NextResponse.json({ error: 'Nenhuma escala encontrada.' }, { status: 404 });
   }
@@ -21,13 +27,13 @@ export async function GET() {
   });
 
   const rows = shifts.map((s) => ({
-    Data: s.date,
-    Funcionaria: s.employee.name,
-    Cargo: s.employee.role,
-    Turno: s.shiftType,
-    Inicio: s.startTime || '-',
-    Fim: s.endTime || '-',
-    Intervalo: s.breakStart && s.breakEnd ? `${s.breakStart}-${s.breakEnd}` : '-',
+    Data: sanitizeCsvCell(s.date),
+    Funcionaria: sanitizeCsvCell(s.employee.name),
+    Cargo: sanitizeCsvCell(s.employee.role),
+    Turno: sanitizeCsvCell(s.shiftType),
+    Inicio: sanitizeCsvCell(s.startTime || '-'),
+    Fim: sanitizeCsvCell(s.endTime || '-'),
+    Intervalo: sanitizeCsvCell(s.breakStart && s.breakEnd ? `${s.breakStart}-${s.breakEnd}` : '-'),
   }));
 
   const workbook = XLSX.utils.book_new();

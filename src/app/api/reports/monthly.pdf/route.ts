@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
+import { getActiveStoreId } from '@/lib/store-context';
 import { formatDateBR, formatDateRangeBR } from '@/lib/date-br';
 
 export async function GET() {
@@ -10,7 +11,11 @@ export async function GET() {
     return NextResponse.json({ error: 'Nao autenticado.' }, { status: 401 });
   }
 
-  const schedule = await prisma.schedule.findFirst({ orderBy: { createdAt: 'desc' } });
+  const storeId = await getActiveStoreId();
+  const schedule = await prisma.schedule.findFirst({
+    where: { storeId },
+    orderBy: { createdAt: 'desc' },
+  });
   if (!schedule) {
     return NextResponse.json({ error: 'Nenhuma escala encontrada.' }, { status: 404 });
   }

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const question = String(body?.question || '').trim();
+  const question = String(body?.question || '').trim().slice(0, 1000);
   if (!question) {
     return NextResponse.json({ error: 'Pergunta vazia.' }, { status: 400 });
   }

@@ -109,6 +109,14 @@ export default function LoginPage({
               />
             )}
 
+            {searchParams.error === 'ratelimit' && (
+              <AlertBanner
+                variant="danger"
+                title="Muitas tentativas de login"
+                description="Por segurança, aguarde alguns minutos antes de tentar entrar novamente."
+              />
+            )}
+
             <form action={loginAction} className="space-y-4">
               <input
                 type="hidden"
