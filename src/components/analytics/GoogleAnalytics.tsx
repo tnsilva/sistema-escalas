@@ -15,7 +15,7 @@ export function GoogleAnalytics() {
 
   return (
     <>
-      <script async src={`https://www.googletagmanager.com/gtm.js?id=${GA_ID}`} />
+      <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
       <script
         id="ga4-init"
         dangerouslySetInnerHTML={{
