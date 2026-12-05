@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Lock, Mail, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
@@ -5,6 +6,13 @@ import { loginAction, resendVerificationAction } from '@/app/actions';
 import { AlertBanner } from '@/components/feedback/Feedback';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input } from '@/components/ui/FormControls';
+
+export const metadata: Metadata = {
+  title: 'Entrar no Painel',
+  description:
+    'Acesse o painel do Mogesca para gerenciar escalas de trabalho, turnos, intervalos e cobertura da sua equipe.',
+  alternates: { canonical: '/login' },
+};
 
 export default function LoginPage({
   searchParams,

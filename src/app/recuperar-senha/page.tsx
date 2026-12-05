@@ -1,9 +1,17 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
 import { AlertBanner } from '@/components/feedback/Feedback';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input } from '@/components/ui/FormControls';
+
+export const metadata: Metadata = {
+  title: 'Recuperar Acesso',
+  description: 'Recupere o acesso à sua conta no Mogesca.',
+  robots: { index: false, follow: true },
+  alternates: { canonical: '/recuperar-senha' },
+};
 
 export default function RecuperarSenhaPage({
   searchParams,

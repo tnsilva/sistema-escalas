@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Building2, Mail, Lock, User, CheckCircle2 } from 'lucide-react';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
@@ -5,6 +6,13 @@ import { registerAction } from '@/app/actions';
 import { AlertBanner } from '@/components/feedback/Feedback';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input } from '@/components/ui/FormControls';
+
+export const metadata: Metadata = {
+  title: 'Criar Conta Grátis — Teste 14 Dias',
+  description:
+    'Crie sua conta empresarial no Mogesca e comece a gerar escalas 5×2 e 6×1 automaticamente com 14 dias grátis.',
+  alternates: { canonical: '/cadastro' },
+};
 
 export default function CadastroPage({
   searchParams,

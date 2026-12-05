@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -24,6 +25,15 @@ import { MOGESCA_PLANS, formatBRL } from '@/lib/plans';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Mogesca — Gerador Automático de Escalas 5×2 e 6×1 Multi-Unidade',
+  description:
+    'Crie, valide e publique escalas de trabalho 5×2 e 6×1 em minutos. Controle intervalos, abertura, fechamento, cobertura por faixa horária e conformidade trabalhista.',
+  alternates: {
+    canonical: '/',
+  },
+};
 
 const FEATURES = [
   {
@@ -133,8 +143,45 @@ const PLANS = Object.values(MOGESCA_PLANS).map((p) => ({
 export default async function HomePage() {
   const user = await getCurrentUser().catch(() => null);
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://mogesca.fly.dev';
+  const structuredData = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Mogesca',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: siteUrl,
+      image: `${siteUrl}/images/hero-ops.jpg`,
+      description:
+        'Motor gerador de escalas de trabalho multi-unidade para varejo, sorveterias, restaurantes, clínicas e serviços com validação automática de regras 5×2 e 6×1.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'BRL',
+        description: 'Teste grátis de 14 dias sem cartão de crédito',
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map((faq) => ({
+        '@type': 'Question',
+        name: faq.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.a,
+        },
+      })),
+    },
+  ];
+
   return (
     <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       {/* Navbar */}
       <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
