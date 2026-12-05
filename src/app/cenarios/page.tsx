@@ -1,4 +1,4 @@
-import { Layers, Copy, ArrowRight, Plus } from 'lucide-react';
+import { Layers, Copy, ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireRouteRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
@@ -6,6 +6,7 @@ import { getStoreEntitlements } from '@/lib/plan-guard';
 import { PlanUpgradeGate } from '@/components/feedback/PlanUpgradeGate';
 import {
   createScenarioAction,
+  deleteScenarioAction,
   duplicateScenarioAction,
   promoteScenarioAction,
 } from '@/app/actions';
@@ -14,6 +15,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { EmptyState } from '@/components/feedback/Feedback';
+import { FormModalTrigger } from '@/components/ui/Modal';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,68 +59,64 @@ export default async function CenariosPage() {
             Compare regimes (5x2 vs 6x1), sazonalidade e aumentos de demanda sem alterar escalas publicadas.
           </p>
         </div>
-        <Badge variant="primary">{activeStaff} colaboradores ativos na unidade</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="primary">{activeStaff} colaboradores ativos na unidade</Badge>
+          <FormModalTrigger
+            triggerLabel="Simular novo cenário"
+            triggerIcon={<Plus className="w-4 h-4" />}
+            title="Simular novo cenário"
+            description="Calcule horas planejadas, capacidade de cobertura e potenciais conflitos antes de gerar a escala real."
+          >
+            <form action={createScenarioAction} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="sc-name" required>Nome do cenário</FieldLabel>
+                <Input id="sc-name" name="name" placeholder="Ex: Cenário B — Verão +20% demanda" required />
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-reg">Regime</FieldLabel>
+                <Select id="sc-reg" name="regimeType" defaultValue="5x2">
+                  <option value="5x2">5x2</option>
+                  <option value="6x1">6x1</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-season">Sazonalidade</FieldLabel>
+                <Select id="sc-season" name="seasonMode" defaultValue="NORMAL">
+                  <option value="NORMAL">Normal</option>
+                  <option value="VERAO">Verão</option>
+                  <option value="INVERNO">Inverno</option>
+                </Select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-wh">Jornada semanal (h)</FieldLabel>
+                <Input id="sc-wh" name="weeklyHours" type="number" defaultValue={44} className="tabular-nums" />
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-open">Mín. abertura</FieldLabel>
+                <Input id="sc-open" name="minOpeningStaff" type="number" min={1} defaultValue={2} className="tabular-nums" />
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-close">Mín. fechamento</FieldLabel>
+                <Input id="sc-close" name="minClosingStaff" type="number" min={1} defaultValue={3} className="tabular-nums" />
+              </div>
+              <div>
+                <FieldLabel htmlFor="sc-boost">Variação demanda (%)</FieldLabel>
+                <Input id="sc-boost" name="demandBoostPct" type="number" defaultValue={0} className="tabular-nums" />
+              </div>
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="sc-desc">Observações (opcional)</FieldLabel>
+                <Input id="sc-desc" name="description" placeholder="Ex: Feriado prolongado ou férias de 1 colaborador" />
+              </div>
+              <div className="sm:col-span-2 pt-2">
+                <Button type="submit" variant="primary" className="w-full">
+                  <Plus className="w-4 h-4" />
+                  <span>Simular cenário</span>
+                </Button>
+              </div>
+            </form>
+          </FormModalTrigger>
+        </div>
       </div>
-
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Simular novo cenário</CardTitle>
-            <CardDescription>
-              Calcule horas planejadas, capacidade de cobertura e potenciais conflitos antes de gerar a escala real.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form action={createScenarioAction} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
-            <div className="sm:col-span-2">
-              <FieldLabel htmlFor="sc-name" required>Nome do cenário</FieldLabel>
-              <Input id="sc-name" name="name" placeholder="Ex: Cenário B — Verão +20% demanda" required />
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-reg">Regime</FieldLabel>
-              <Select id="sc-reg" name="regimeType" defaultValue="5x2">
-                <option value="5x2">5x2</option>
-                <option value="6x1">6x1</option>
-              </Select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-season">Sazonalidade</FieldLabel>
-              <Select id="sc-season" name="seasonMode" defaultValue="NORMAL">
-                <option value="NORMAL">Normal</option>
-                <option value="VERAO">Verão</option>
-                <option value="INVERNO">Inverno</option>
-              </Select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-wh">Jornada semanal (h)</FieldLabel>
-              <Input id="sc-wh" name="weeklyHours" type="number" defaultValue={44} className="tabular-nums" />
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-open">Mín. abertura</FieldLabel>
-              <Input id="sc-open" name="minOpeningStaff" type="number" min={1} defaultValue={2} className="tabular-nums" />
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-close">Mín. fechamento</FieldLabel>
-              <Input id="sc-close" name="minClosingStaff" type="number" min={1} defaultValue={3} className="tabular-nums" />
-            </div>
-            <div>
-              <FieldLabel htmlFor="sc-boost">Variação demanda (%)</FieldLabel>
-              <Input id="sc-boost" name="demandBoostPct" type="number" defaultValue={0} className="tabular-nums" />
-            </div>
-            <div className="sm:col-span-2 md:col-span-3">
-              <FieldLabel htmlFor="sc-desc">Observações (opcional)</FieldLabel>
-              <Input id="sc-desc" name="description" placeholder="Ex: Feriado prolongado ou férias de 1 colaborador" />
-            </div>
-            <div>
-              <Button type="submit" variant="primary" className="w-full">
-                <Plus className="w-4 h-4" />
-                <span>Simular cenário</span>
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
 
       <Card className="overflow-hidden">
         <CardHeader>
@@ -185,6 +183,11 @@ export default async function CenariosPage() {
                           <Button type="submit" variant="primary" size="sm">
                             <span>Aplicar e gerar</span>
                             <ArrowRight className="w-3.5 h-3.5" />
+                          </Button>
+                        </form>
+                        <form action={deleteScenarioAction.bind(null, sc.id)}>
+                          <Button type="submit" variant="outline" size="sm" title="Excluir cenário" className="text-danger border-danger/30 hover:bg-danger/10">
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </form>
                       </div>

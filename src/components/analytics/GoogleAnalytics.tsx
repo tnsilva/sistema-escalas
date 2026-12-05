@@ -2,7 +2,7 @@
 
 import Script from 'next/script';
 
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+const GA_ID = process.env.NEXT_PUBLIC_GA_ID || 'G-BE4PEYVJF8';
 
 export function trackEvent(action: string, params?: Record<string, string | number | boolean>) {
   if (typeof window === 'undefined' || !GA_ID) return;

@@ -29,6 +29,8 @@ RUN npx prisma generate
 COPY . .
 
 # Build Next.js app
+ARG NEXT_PUBLIC_GA_ID=G-BE4PEYVJF8
+ENV NEXT_PUBLIC_GA_ID=$NEXT_PUBLIC_GA_ID
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

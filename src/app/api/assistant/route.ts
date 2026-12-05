@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
 import { getStoreEntitlements } from '@/lib/plan-guard';
+import { formatDateRangeBR } from '@/lib/date-br';
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
       answer = `Ainda não há nenhuma escala salva na unidade "${store?.name || 'atual'}". Gere uma escala em Escalas para analisar a distribuição de fechamentos.`;
     } else {
       const top = counts.slice(0, 4).map((c) => `${c.name}: ${c.closings} fechamento(s) e ${c.openings} abertura(s)`);
-      answer = `Na escala "${latestSchedule.title}" (${latestSchedule.startDate} a ${latestSchedule.endDate}), a distribuição é:\n• ${top.join('\n• ')}`;
+      answer = `Na escala "${latestSchedule.title}" (${formatDateRangeBR(latestSchedule.startDate, latestSchedule.endDate)}), a distribuição é:\n• ${top.join('\n• ')}`;
     }
   } else if (q.includes('conflito') || q.includes('erro') || q.includes('problema') || q.includes('por que')) {
     if (violations.length === 0) {

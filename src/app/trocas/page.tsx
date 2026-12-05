@@ -1,15 +1,21 @@
-import { ArrowLeftRight, CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireRouteRole, isAuthorizedRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
+import { formatDateBR } from '@/lib/date-br';
 import { getStoreEntitlements } from '@/lib/plan-guard';
 import { PlanUpgradeGate } from '@/components/feedback/PlanUpgradeGate';
-import { createSwapRequestAction, reviewSwapRequestAction } from '@/app/actions';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import {
+  createSwapRequestAction,
+  deleteSwapRequestAction,
+  reviewSwapRequestAction,
+} from '@/app/actions';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { AlertBanner, EmptyState } from '@/components/feedback/Feedback';
+import { FormModalTrigger } from '@/components/ui/Modal';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,49 +68,29 @@ export default async function TrocasPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">
-          Trocas de turno e folga
-        </h1>
-        <p className="text-sm text-text-secondary mt-0.5">
-          Solicite trocas entre colaboradores com aprovação da supervisão e atualização automática na escala.
-        </p>
-      </div>
-
-      {searchParams?.error === 'invalid' && (
-        <AlertBanner
-          variant="danger"
-          title="Dados inválidos"
-          description="Selecione uma escala, data e dois colaboradores diferentes para solicitar a troca."
-        />
-      )}
-
-      {searchParams?.success === 'created' && (
-        <AlertBanner
-          variant="success"
-          title="Solicitação enviada"
-          description="A supervisora poderá aprovar ou recusar a troca diretamente nesta tela."
-        />
-      )}
-
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Nova solicitação de troca</CardTitle>
-            <CardDescription>
-              Ao ser aprovada, os turnos dos dois colaboradores são trocados automaticamente na escala.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form action={createSwapRequestAction} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3 items-end">
-            <div className="md:col-span-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-bold text-foreground tracking-tight">
+            Trocas de turno e folga
+          </h1>
+          <p className="text-sm text-text-secondary mt-0.5">
+            Solicite trocas entre colaboradores com aprovação da supervisão e atualização automática na escala.
+          </p>
+        </div>
+        <FormModalTrigger
+          triggerLabel="Solicitar troca"
+          triggerIcon={<ArrowLeftRight className="w-4 h-4" />}
+          title="Nova solicitação de troca"
+          description="Ao ser aprovada, os turnos dos dois colaboradores são trocados automaticamente na escala."
+        >
+          <form action={createSwapRequestAction} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
               <FieldLabel htmlFor="sw-sched" required>Escala</FieldLabel>
               <Select id="sw-sched" name="scheduleId" required>
                 <option value="">Selecione...</option>
                 {schedules.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.title} ({s.startDate})
+                    {s.title} ({formatDateBR(s.startDate)})
                   </option>
                 ))}
               </Select>
@@ -136,18 +122,34 @@ export default async function TrocasPage({
               <Input id="sw-date" name="date" type="date" required />
             </div>
             <div>
+              <FieldLabel htmlFor="sw-reason">Motivo (opcional)</FieldLabel>
+              <Input id="sw-reason" name="reason" placeholder="Ex: Consulta médica" />
+            </div>
+            <div className="sm:col-span-2 pt-2">
               <Button type="submit" variant="primary" className="w-full">
                 <ArrowLeftRight className="w-4 h-4" />
-                <span>Solicitar</span>
+                <span>Enviar solicitação</span>
               </Button>
             </div>
-            <div className="sm:col-span-2 md:col-span-6">
-              <FieldLabel htmlFor="sw-reason">Motivo (opcional)</FieldLabel>
-              <Input id="sw-reason" name="reason" placeholder="Ex: Consulta médica ou compromisso pessoal" />
-            </div>
           </form>
-        </CardContent>
-      </Card>
+        </FormModalTrigger>
+      </div>
+
+      {searchParams?.error === 'invalid' && (
+        <AlertBanner
+          variant="danger"
+          title="Dados inválidos"
+          description="Selecione uma escala, data e dois colaboradores diferentes para solicitar a troca."
+        />
+      )}
+
+      {searchParams?.success === 'created' && (
+        <AlertBanner
+          variant="success"
+          title="Solicitação enviada"
+          description="A supervisora poderá aprovar ou recusar a troca diretamente nesta tela."
+        />
+      )}
 
       <Card>
         <CardHeader>
@@ -173,7 +175,7 @@ export default async function TrocasPage({
                       {sw.requester.name} ↔ {sw.targetEmployee.name}
                     </p>
                     <p className="text-text-secondary tabular-nums">
-                      {sw.schedule.title} • Data: {sw.date}
+                      {sw.schedule.title} • Data: {formatDateBR(sw.date)}
                       {sw.reason ? ` • "${sw.reason}"` : ''}
                     </p>
                   </div>
@@ -207,6 +209,11 @@ export default async function TrocasPage({
                         </form>
                       </div>
                     )}
+                    <form action={deleteSwapRequestAction.bind(null, sw.id)}>
+                      <button type="submit" title="Excluir solicitação" className="text-danger hover:opacity-75 p-1">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
                   </div>
                 </div>
               ))}

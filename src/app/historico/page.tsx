@@ -3,20 +3,27 @@ import { History, Layers, ShieldAlert, Activity } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma';
+import { getActiveStoreId } from '@/lib/store-context';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/feedback/Feedback';
 
 export default async function HistoricoPage() {
+  const storeId = await getActiveStoreId();
   const [schedules, versions, logs, violations] = await Promise.all([
-    prisma.schedule.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+    prisma.schedule.findMany({ where: { storeId }, orderBy: { createdAt: 'desc' }, take: 20 }),
     prisma.scheduleVersion.findMany({
+      where: { schedule: { storeId } },
       orderBy: { createdAt: 'desc' },
       take: 20,
       include: { schedule: true, publishedBy: true },
     }),
-    prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }),
-    prisma.scheduleViolation.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+    prisma.auditLog.findMany({ where: { storeId }, orderBy: { createdAt: 'desc' }, take: 30 }),
+    prisma.scheduleViolation.findMany({
+      where: { schedule: { storeId } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    }),
   ]);
 
   return (

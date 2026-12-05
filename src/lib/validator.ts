@@ -19,6 +19,7 @@ type Employee = {
   id: string;
   name: string;
   role: string;
+  gender?: string | null;
   canOperateCashier: boolean;
   canOpenStore: boolean;
   canCloseStore: boolean;
@@ -77,7 +78,12 @@ function parseNumberParam(params: LaborRuleParam[], code: string, fallback: numb
 
 function shiftDurationHours(shift: Shift) {
   if (!shift.startTime || !shift.endTime || shift.shiftType === 'FOLGA') return 0;
-  return (toMinutes(shift.endTime) - toMinutes(shift.startTime)) / 60;
+  let totalMin = toMinutes(shift.endTime) - toMinutes(shift.startTime);
+  if (shift.breakStart && shift.breakEnd) {
+    const breakMin = toMinutes(shift.breakEnd) - toMinutes(shift.breakStart);
+    if (breakMin > 0) totalMin -= breakMin;
+  }
+  return Math.max(0, totalMin) / 60;
 }
 
 function parseJsonArray<T>(raw: string | T[] | undefined): T[] {
@@ -134,11 +140,19 @@ export function validateScheduleShifts(
   const warnings: ValidationWarning[] = [];
   const empMap = new Map(employees.map((e) => [e.id, e]));
 
-  const maxConsecutiveDays = parseNumberParam(
+  const allowAccumulatedDaysOff =
+    parseNumberParam(laborParams, 'ALLOW_ACCUMULATED_DAYS_OFF', 0) === 1;
+  const maxAwayCycleDays = parseNumberParam(
     laborParams,
-    'MAX_CONSECUTIVE_DAYS',
+    'MAX_AWAY_CYCLE_DAYS',
     config.maxConsecutiveDays || 6
   );
+  const maxConsecutiveDays = allowAccumulatedDaysOff
+    ? Math.max(
+        parseNumberParam(laborParams, 'MAX_CONSECUTIVE_DAYS', config.maxConsecutiveDays || 6),
+        maxAwayCycleDays
+      )
+    : parseNumberParam(laborParams, 'MAX_CONSECUTIVE_DAYS', config.maxConsecutiveDays || 6);
   const minRestHours = parseNumberParam(laborParams, 'MIN_REST_HOURS', config.minRestHours || 11);
   const maxWeeklyHours = parseNumberParam(
     laborParams,
@@ -151,6 +165,10 @@ export function validateScheduleShifts(
     'MAX_NIGHT_SHIFTS_PER_WEEK',
     config.maxNightShiftsPerWeek || 3
   );
+  const minIntradayBreak = parseNumberParam(laborParams, 'INTRADAY_BREAK_MIN', 60);
+  const maxConsecutiveSundays = parseNumberParam(laborParams, 'MAX_CONSECUTIVE_SUNDAYS', 2);
+  const femaleSundayAlternation =
+    parseNumberParam(laborParams, 'FEMALE_SUNDAY_ALTERNATION', 1) !== 0;
 
   const byDate = new Map<string, Shift[]>();
   for (const s of shifts) {
@@ -251,6 +269,16 @@ export function validateScheduleShifts(
           severity: 'ERROR',
           message: `${emp?.name || 'Funcionario'} excedeu o limite diario de ${maxDailyHours}h.`,
         });
+      }
+      if (dailyHours > 6 && shift.breakStart && shift.breakEnd && emp) {
+        const breakMin = toMinutes(shift.breakEnd) - toMinutes(shift.breakStart);
+        if (breakMin < minIntradayBreak) {
+          warnings.push({
+            date,
+            severity: 'WARNING',
+            message: `${emp.name} com intervalo intrajornada de ${breakMin} min (mínimo configurado: ${minIntradayBreak} min para jornadas > 6h).`,
+          });
+        }
       }
     }
 
@@ -372,7 +400,13 @@ export function validateScheduleShifts(
     for (const sun of sundays) {
       if (sun.shiftType !== 'FOLGA') {
         consecutiveSundays += 1;
-        if (consecutiveSundays >= 2) {
+        if (emp.gender === 'FEMININO' && femaleSundayAlternation && consecutiveSundays >= 2) {
+          warnings.push({
+            date: sun.date,
+            severity: 'ERROR',
+            message: `${emp.name} trabalhou ${consecutiveSundays} domingos seguidos (CLT Art. 386 / ACT: um domingo sim, outro não).`,
+          });
+        } else if (consecutiveSundays >= maxConsecutiveSundays) {
           warnings.push({
             date: sun.date,
             severity: 'WARNING',

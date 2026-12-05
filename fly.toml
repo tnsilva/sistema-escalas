@@ -11,6 +11,7 @@ primary_region = 'gru'
   PYTHON_BIN = '/app/.venv/bin/python'
   DATABASE_URL = 'file:/app/data/sorveteria.db'
   NEXT_PUBLIC_SITE_URL = 'https://mogesca.fly.dev'
+  NEXT_PUBLIC_GA_ID = 'G-BE4PEYVJF8'
 
 [mounts]
   source = 'mogesca_data'

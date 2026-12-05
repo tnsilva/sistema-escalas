@@ -179,3 +179,40 @@ def test_solver_handles_14_day_horizon():
     result = solve_schedule(payload)
     assert result["success"] is True
     assert len(result["shifts"]) == 4 * 14
+
+
+def test_solver_5x2_sunday_plus_one_or_two_weekday_offs():
+    payload = base_payload()
+    payload["config"]["regimeType"] = "5x2"
+    payload["config"]["consecutiveDaysOff"] = False
+    payload["config"]["minOpeningStaff"] = 1
+    payload["config"]["minClosingStaff"] = 1
+    result = solve_schedule(payload)
+    assert result["success"] is True
+
+    for emp in payload["employees"]:
+        emp_shifts = [s for s in result["shifts"] if s["employeeId"] == emp["id"]]
+        sunday_off = sum(1 for s in emp_shifts if s["dayOfWeek"] == 0 and s["shiftType"] == "FOLGA")
+        weekday_offs = sum(1 for s in emp_shifts if s["dayOfWeek"] != 0 and s["shiftType"] == "FOLGA")
+        assert sunday_off + weekday_offs == 2
+        if sunday_off == 1:
+            assert weekday_offs == 1
+        else:
+            assert weekday_offs == 2
+
+
+def test_solver_staggers_breaks_across_same_shift():
+    payload = base_payload()
+    payload["config"]["minOpeningStaff"] = 2
+    payload["config"]["minClosingStaff"] = 1
+    result = solve_schedule(payload)
+    assert result["success"] is True
+
+    first_day = payload["days"][0]["date"]
+    day_openings = [
+        s for s in result["shifts"]
+        if s["date"] == first_day and s["shiftType"] == "ABERTURA"
+    ]
+    assert len(day_openings) >= 2
+    breaks = [(s["breakStart"], s["breakEnd"]) for s in day_openings]
+    assert len(set(breaks)) == len(breaks)

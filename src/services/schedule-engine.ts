@@ -67,6 +67,7 @@ export async function generateAutomaticSchedule(
       id: e.id,
       name: e.name,
       role: e.role,
+      gender: e.gender || 'NAO_INFORMADO',
       canOperateCashier: e.canOperateCashier,
       canOpenStore: e.canOpenStore,
       canCloseStore: e.canCloseStore,
@@ -126,12 +127,24 @@ export async function generateAutomaticSchedule(
   const proc = spawnSync(pythonBin, [scriptPath], {
     input: JSON.stringify(payload),
     encoding: 'utf-8',
-    timeout: 20000,
+    timeout: 45000,
+    maxBuffer: 10 * 1024 * 1024,
   });
 
   if (proc.error || proc.status !== 0) {
+    console.error('[schedule-engine] Falha no motor de otimização:', {
+      pythonBin,
+      status: proc.status,
+      signal: proc.signal,
+      error: proc.error?.message,
+      stderr: proc.stderr,
+    });
+    const isTimeout =
+      proc.signal === 'SIGTERM' || Boolean(proc.error?.message?.includes('ETIMEDOUT'));
     throw new Error(
-      `Erro ao executar motor Python (${pythonBin}): ${proc.stderr || proc.error?.message}`
+      isTimeout
+        ? 'O cálculo da escala demorou mais do que o esperado para este conjunto de regras. Tente reduzir restrições simultâneas ou gerar um período menor.'
+        : 'Não foi possível concluir o cálculo automático da escala neste momento. Revise os parâmetros da unidade e tente novamente.'
     );
   }
 

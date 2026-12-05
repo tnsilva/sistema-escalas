@@ -29,7 +29,7 @@ export const MOGESCA_PLANS: Record<PlanCode, MogescaPlan> = {
     maxEmployees: 5,
     aiQuotaMonthly: 0,
     features: [
-      'Até 5 funcionárias ativas · 1 unidade',
+      'Até 5 colaboradores ativos · 1 unidade',
       'Cadastro da equipe, disponibilidade e habilidades',
       'Criação manual de escalas (calendário mensal e semanal)',
       'Regras operacionais e validação de conflitos básicos',
@@ -49,7 +49,7 @@ export const MOGESCA_PLANS: Record<PlanCode, MogescaPlan> = {
     aiQuotaMonthly: 0,
     popular: true,
     features: [
-      'Até 15 funcionárias ativas · 1 unidade',
+      'Até 15 colaboradores ativos · 1 unidade',
       'Tudo do Start + Geração automática com motor de otimização',
       'Regras avançadas, cobertura por faixa horária e equilíbrio',
       'Simulação de cenários, férias e ausências',
@@ -68,7 +68,7 @@ export const MOGESCA_PLANS: Record<PlanCode, MogescaPlan> = {
     maxEmployees: 40,
     aiQuotaMonthly: 200,
     features: [
-      'Até 40 funcionárias ativas · Até 3 unidades',
+      'Até 40 colaboradores ativos · Até 3 unidades',
       'Tudo do Pro + Inteligência de demanda (clima e histórico)',
       'Assistente de IA com franquia mensal',
       'Gestão centralizada e comparação entre unidades',
@@ -87,7 +87,7 @@ export const MOGESCA_PLANS: Record<PlanCode, MogescaPlan> = {
     maxEmployees: -1,
     aiQuotaMonthly: -1,
     features: [
-      'Quantidade personalizada de funcionárias e unidades',
+      'Quantidade personalizada de colaboradores e unidades',
       'Tudo do Business + Painel corporativo e regras globais',
       'API, integrações (ponto/folha) e SSO sob contratação',
       'Relatórios personalizados e SLA contratual',

@@ -6,6 +6,7 @@ import { adminUpdateSubscriptionAction } from '@/app/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { FormModalTrigger } from '@/components/ui/Modal';
 
 export const dynamic = 'force-dynamic';
 
@@ -164,33 +165,47 @@ export default async function BackofficePage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <form action={adminUpdateSubscriptionAction} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="storeId" value={st.id} />
-                        <select
-                          name="planCode"
-                          defaultValue={sub?.planCode || 'PRO'}
-                          className="h-8 px-2 rounded-lg border border-border bg-surface text-xs text-foreground"
-                        >
-                          {Object.values(MOGESCA_PLANS).map((p) => (
-                            <option key={p.code} value={p.code}>
-                              {p.code}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          name="status"
-                          defaultValue={sub?.status || 'ACTIVE'}
-                          className="h-8 px-2 rounded-lg border border-border bg-surface text-xs text-foreground"
-                        >
-                          <option value="TRIAL">TRIAL</option>
-                          <option value="ACTIVE">ACTIVE</option>
-                          <option value="PAST_DUE">PAST_DUE</option>
-                          <option value="CANCELED">CANCELED</option>
-                        </select>
-                        <Button type="submit" variant="outline" size="sm">
-                          Aplicar
-                        </Button>
-                      </form>
+                      <FormModalTrigger
+                        triggerLabel="Alterar plano"
+                        triggerVariant="outline"
+                        triggerSize="sm"
+                        title={`Gerenciar assinatura: ${st.name}`}
+                        description="Atualize o plano e o status da assinatura desta unidade."
+                      >
+                        <form action={adminUpdateSubscriptionAction} className="space-y-4">
+                          <input type="hidden" name="storeId" value={st.id} />
+                          <div>
+                            <label className="block text-xs font-medium text-text-secondary mb-1">Plano</label>
+                            <select
+                              name="planCode"
+                              defaultValue={sub?.planCode || 'PRO'}
+                              className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-sm text-foreground"
+                            >
+                              {Object.values(MOGESCA_PLANS).map((p) => (
+                                <option key={p.code} value={p.code}>
+                                  {p.name} ({p.code})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-text-secondary mb-1">Status</label>
+                            <select
+                              name="status"
+                              defaultValue={sub?.status || 'ACTIVE'}
+                              className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-sm text-foreground"
+                            >
+                              <option value="TRIAL">TRIAL</option>
+                              <option value="ACTIVE">ACTIVE</option>
+                              <option value="PAST_DUE">PAST_DUE</option>
+                              <option value="CANCELED">CANCELED</option>
+                            </select>
+                          </div>
+                          <Button type="submit" variant="primary" className="w-full">
+                            Salvar assinatura
+                          </Button>
+                        </form>
+                      </FormModalTrigger>
                     </td>
                   </tr>
                 );

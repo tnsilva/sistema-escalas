@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { AlertBanner } from '@/components/feedback/Feedback';
+import { FormModalTrigger } from '@/components/ui/Modal';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,7 @@ export default async function AssinaturaPage({
             Assinatura e monetização
           </h1>
           <p className="text-sm text-text-secondary mt-0.5">
-            Cobrança baseada em funcionárias ativas e unidades (sem taxa por login de usuária).
+            Cobrança baseada em colaboradores ativos e unidades (sem taxa por login de usuário).
           </p>
         </div>
 
@@ -70,8 +71,8 @@ export default async function AssinaturaPage({
       {!asaasReady && (
         <AlertBanner
           variant="warning"
-          title="Credenciais Asaas pendentes no servidor"
-          description="Defina ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN e ASAAS_ENV (sandbox ou production) nas variáveis de ambiente para processar cobranças reais."
+          title="Pagamento online temporariamente indisponível"
+          description="O faturamento automático está em configuração no momento. Caso precise contratar ou alterar seu plano agora, entre em contato com o suporte comercial."
         />
       )}
 
@@ -98,7 +99,7 @@ export default async function AssinaturaPage({
             <div>
               <CardTitle>Uso da conta</CardTitle>
               <CardDescription>
-                Login ilimitado para proprietária, gerentes, supervisoras e funcionárias
+                Login ilimitado para proprietário(a), gerentes, supervisores e colaboradores
               </CardDescription>
             </div>
           </CardHeader>
@@ -128,7 +129,7 @@ export default async function AssinaturaPage({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 text-text-secondary">
-                  <Users className="w-3.5 h-3.5" /> Funcionárias ativas
+                  <Users className="w-3.5 h-3.5" /> Colaboradores ativos
                 </span>
                 <span className="font-semibold text-foreground">
                   {employeesCount} / {maxEmployees === -1 ? 'Personalizado' : maxEmployees}
@@ -190,70 +191,80 @@ export default async function AssinaturaPage({
               </div>
             </div>
           </CardHeader>
-          <CardContent>
-            <form action={subscribeAsaasAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <FieldLabel htmlFor="sub-plan" required>Plano</FieldLabel>
-                <Select
-                  id="sub-plan"
-                  name="planCode"
-                  defaultValue={currentPlan.code === 'ENTERPRISE' ? 'BUSINESS' : currentPlan.code}
-                >
-                  {selectablePlans.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name} — {formatBRL(p.monthlyPriceCents)}/mês (até {p.maxEmployees} func. · {p.maxUnits} unid.)
-                    </option>
-                  ))}
-                </Select>
-              </div>
+          <CardContent className="space-y-4">
+            <p className="text-xs text-text-secondary">
+              Escolha o plano ideal (Start, Pro ou Business), ciclo mensal ou anual com desconto e forma de pagamento via Asaas (PIX, Boleto ou Cartão).
+            </p>
+            <FormModalTrigger
+              triggerLabel="Contratar ou alterar plano"
+              triggerIcon={<CreditCard className="w-4 h-4" />}
+              title="Contratar ou atualizar plano via Asaas"
+              description="Preencha os dados financeiros da empresa para gerar o checkout seguro."
+            >
+              <form action={subscribeAsaasAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <FieldLabel htmlFor="sub-plan" required>Plano</FieldLabel>
+                  <Select
+                    id="sub-plan"
+                    name="planCode"
+                    defaultValue={currentPlan.code === 'ENTERPRISE' ? 'BUSINESS' : currentPlan.code}
+                  >
+                    {selectablePlans.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name} — {formatBRL(p.monthlyPriceCents)}/mês (até {p.maxEmployees} colab. · {p.maxUnits} unid.)
+                      </option>
+                    ))}
+                  </Select>
+                </div>
 
-              <div>
-                <FieldLabel htmlFor="sub-cycle" required>Ciclo de cobrança</FieldLabel>
-                <Select
-                  id="sub-cycle"
-                  name="billingCycle"
-                  defaultValue={subscription?.billingCycle || 'MONTHLY'}
-                >
-                  <option value="MONTHLY">Mensal</option>
-                  <option value="YEARLY">Anual (~16,7% de desconto)</option>
-                </Select>
-              </div>
+                <div>
+                  <FieldLabel htmlFor="sub-cycle" required>Ciclo de cobrança</FieldLabel>
+                  <Select
+                    id="sub-cycle"
+                    name="billingCycle"
+                    defaultValue={subscription?.billingCycle || 'MONTHLY'}
+                  >
+                    <option value="MONTHLY">Mensal</option>
+                    <option value="YEARLY">Anual (~16,7% de desconto)</option>
+                  </Select>
+                </div>
 
-              <div>
-                <FieldLabel htmlFor="sub-method" required>Forma de pagamento</FieldLabel>
-                <Select id="sub-method" name="billingType" defaultValue="UNDEFINED">
-                  <option value="UNDEFINED">Escolher no checkout (PIX, Boleto ou Cartão)</option>
-                  <option value="PIX">PIX</option>
-                  <option value="BOLETO">Boleto Bancário</option>
-                  <option value="CREDIT_CARD">Cartão de Crédito</option>
-                </Select>
-              </div>
+                <div>
+                  <FieldLabel htmlFor="sub-method" required>Forma de pagamento</FieldLabel>
+                  <Select id="sub-method" name="billingType" defaultValue="UNDEFINED">
+                    <option value="UNDEFINED">Escolher no checkout (PIX, Boleto ou Cartão)</option>
+                    <option value="PIX">PIX</option>
+                    <option value="BOLETO">Boleto Bancário</option>
+                    <option value="CREDIT_CARD">Cartão de Crédito</option>
+                  </Select>
+                </div>
 
-              <div>
-                <FieldLabel htmlFor="sub-doc" required>CPF ou CNPJ</FieldLabel>
-                <Input id="sub-doc" name="cpfCnpj" required placeholder="00.000.000/0001-00" />
-              </div>
+                <div>
+                  <FieldLabel htmlFor="sub-doc" required>CPF ou CNPJ</FieldLabel>
+                  <Input id="sub-doc" name="cpfCnpj" required placeholder="00.000.000/0001-00" />
+                </div>
 
-              <div>
-                <FieldLabel htmlFor="sub-name" required>Nome ou Razão Social</FieldLabel>
-                <Input id="sub-name" name="customerName" required defaultValue={user.name} />
-              </div>
+                <div>
+                  <FieldLabel htmlFor="sub-name" required>Nome ou Razão Social</FieldLabel>
+                  <Input id="sub-name" name="customerName" required defaultValue={user.name} />
+                </div>
 
-              <div>
-                <FieldLabel htmlFor="sub-email" required>E-mail financeiro</FieldLabel>
-                <Input id="sub-email" name="customerEmail" type="email" required defaultValue={user.email} />
-              </div>
+                <div>
+                  <FieldLabel htmlFor="sub-email" required>E-mail financeiro</FieldLabel>
+                  <Input id="sub-email" name="customerEmail" type="email" required defaultValue={user.email} />
+                </div>
 
-              <div className="sm:col-span-2 flex items-center justify-between gap-3 pt-1">
-                <span className="text-[11px] text-text-muted inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-success" />
-                  Webhook ativo em <code className="font-mono">/api/webhooks/asaas</code>
-                </span>
-                <Button type="submit" variant="primary" disabled={!asaasReady}>
-                  Gerar assinatura no Asaas
-                </Button>
-              </div>
-            </form>
+                <div className="sm:col-span-2 flex items-center justify-between gap-3 pt-2">
+                  <span className="text-[11px] text-text-muted inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-success" />
+                    Pagamento seguro Asaas
+                  </span>
+                  <Button type="submit" variant="primary" disabled={!asaasReady}>
+                    Gerar assinatura no Asaas
+                  </Button>
+                </div>
+              </form>
+            </FormModalTrigger>
           </CardContent>
         </Card>
       </div>

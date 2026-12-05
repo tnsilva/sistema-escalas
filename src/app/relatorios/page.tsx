@@ -3,16 +3,19 @@ import { FileSpreadsheet, FileText, Download } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma';
+import { getActiveStoreId } from '@/lib/store-context';
+import { formatDateRangeBR } from '@/lib/date-br';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
 import { EmptyState } from '@/components/feedback/Feedback';
 
 export default async function RelatoriosPage() {
+  const storeId = await getActiveStoreId();
   const [employees, shifts, schedules] = await Promise.all([
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
-    prisma.scheduleShift.findMany(),
-    prisma.schedule.findMany({ orderBy: { createdAt: 'desc' }, take: 12 }),
+    prisma.employee.findMany({ where: { storeId, active: true }, orderBy: { name: 'asc' } }),
+    prisma.scheduleShift.findMany({ where: { schedule: { storeId } } }),
+    prisma.schedule.findMany({ where: { storeId }, orderBy: { createdAt: 'desc' }, take: 12 }),
   ]);
 
   const perEmployee = employees.map((e) => {
@@ -82,7 +85,7 @@ export default async function RelatoriosPage() {
         <Card className="lg:col-span-7">
           <CardHeader>
             <div>
-              <CardTitle>Horas planejadas por funcionária</CardTitle>
+              <CardTitle>Horas planejadas por colaborador</CardTitle>
               <CardDescription>Distribuição acumulada nos turnos registrados</CardDescription>
             </div>
           </CardHeader>
@@ -90,7 +93,7 @@ export default async function RelatoriosPage() {
             {perEmployee.length === 0 ? (
               <EmptyState
                 title="Sem dados para exibir"
-                description="Cadastre funcionárias e gere escalas para visualizar os indicadores."
+                description="Cadastre colaboradores e gere escalas para visualizar os indicadores."
               />
             ) : (
               perEmployee.map((row) => {
@@ -143,13 +146,13 @@ export default async function RelatoriosPage() {
 
       <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle>Resumo por funcionária</CardTitle>
+          <CardTitle>Resumo por colaborador</CardTitle>
         </CardHeader>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-surface-secondary text-text-secondary text-xs border-b border-border">
               <tr>
-                <th className="px-4 py-3 text-left font-semibold">Funcionária</th>
+                <th className="px-4 py-3 text-left font-semibold">Colaborador</th>
                 <th className="px-4 py-3 text-left font-semibold">Horas planejadas</th>
                 <th className="px-4 py-3 text-left font-semibold">Folgas</th>
                 <th className="px-4 py-3 text-left font-semibold">Aberturas</th>
@@ -191,7 +194,7 @@ export default async function RelatoriosPage() {
                 <div>
                   <p className="font-medium text-foreground">{s.title}</p>
                   <p className="text-text-secondary tabular-nums">
-                    {s.startDate} até {s.endDate}
+                    {formatDateRangeBR(s.startDate, s.endDate)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

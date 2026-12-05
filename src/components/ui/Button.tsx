@@ -1,4 +1,8 @@
+'use client';
+
 import React from 'react';
+import { useFormStatus } from 'react-dom';
+import { Loader2 } from 'lucide-react';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
@@ -40,12 +44,17 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
+  const { pending } = useFormStatus();
+  const isBusy = Boolean(loading || (props.type !== 'button' && pending));
+
   return (
     <button
-      disabled={disabled || loading}
+      disabled={disabled || isBusy}
+      aria-busy={isBusy}
       className={`inline-flex items-center justify-center font-semibold tracking-[-0.01em] transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:pointer-events-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
+      {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
       {children}
     </button>
   );

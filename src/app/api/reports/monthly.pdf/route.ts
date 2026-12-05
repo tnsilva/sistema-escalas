@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/auth';
+import { formatDateBR, formatDateRangeBR } from '@/lib/date-br';
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -34,7 +35,7 @@ export async function GET() {
   });
 
   y -= 24;
-  page.drawText(`Periodo: ${schedule.startDate} ate ${schedule.endDate}`, {
+  page.drawText(`Periodo: ${formatDateRangeBR(schedule.startDate, schedule.endDate, 'ate')}`, {
     x: 40,
     y,
     size: 10,
@@ -55,7 +56,7 @@ export async function GET() {
       });
       y -= 20;
       p.drawText(
-        `${s.date} | ${s.employee.name} | ${s.employee.role} | ${s.shiftType} | ${s.startTime || '-'}-${s.endTime || '-'}`,
+        `${formatDateBR(s.date)} | ${s.employee.name} | ${s.employee.role} | ${s.shiftType} | ${s.startTime || '-'}-${s.endTime || '-'}`,
         {
           x: 40,
           y,
@@ -68,7 +69,7 @@ export async function GET() {
     }
 
     page.drawText(
-      `${s.date} | ${s.employee.name} | ${s.employee.role} | ${s.shiftType} | ${s.startTime || '-'}-${s.endTime || '-'}`,
+      `${formatDateBR(s.date)} | ${s.employee.name} | ${s.employee.role} | ${s.shiftType} | ${s.startTime || '-'}-${s.endTime || '-'}`,
       {
         x: 40,
         y,

@@ -3,6 +3,7 @@ import { Scale, UserCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { requireRouteRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
+import { formatDateRangeBR } from '@/lib/date-br';
 import { getStoreEntitlements } from '@/lib/plan-guard';
 import { PlanUpgradeGate } from '@/components/feedback/PlanUpgradeGate';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -154,7 +155,7 @@ export default async function EquilibrioPage({
               <CardTitle>Indicadores individuais de equilíbrio</CardTitle>
               <CardDescription>
                 {latestSchedule
-                  ? `Baseado em: ${latestSchedule.title} (${latestSchedule.startDate} a ${latestSchedule.endDate})`
+                  ? `Baseado em: ${latestSchedule.title} (${formatDateRangeBR(latestSchedule.startDate, latestSchedule.endDate)})`
                   : 'Nenhuma escala gerada ainda para esta unidade'}
               </CardDescription>
             </div>

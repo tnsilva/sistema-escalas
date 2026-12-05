@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Lock, Mail, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
-import { loginAction } from '@/app/actions';
+import { loginAction, resendVerificationAction } from '@/app/actions';
 import { AlertBanner } from '@/components/feedback/Feedback';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input } from '@/components/ui/FormControls';
@@ -9,7 +9,7 @@ import { FieldLabel, Input } from '@/components/ui/FormControls';
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: { error?: string; redirectTo?: string };
+  searchParams: { error?: string; redirectTo?: string; email?: string; verified?: string };
 }) {
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background">
@@ -66,6 +66,32 @@ export default function LoginPage({
                 Acesse o painel da sua empresa ou rede de lojas.
               </p>
             </div>
+
+            {searchParams.verified === '1' && (
+              <AlertBanner
+                variant="success"
+                title="E-mail confirmado"
+                description="Sua conta foi ativada. Entre com seu e-mail e senha."
+              />
+            )}
+
+            {searchParams.error === 'unverified' && (
+              <div className="space-y-2">
+                <AlertBanner
+                  variant="warning"
+                  title="Confirme seu e-mail antes de entrar"
+                  description="Sua conta foi criada, mas o e-mail ainda não foi confirmado."
+                />
+                {searchParams.email && (
+                  <form action={resendVerificationAction}>
+                    <input type="hidden" name="email" value={searchParams.email} />
+                    <Button type="submit" variant="outline" size="sm" className="w-full">
+                      Reenviar link de confirmação
+                    </Button>
+                  </form>
+                )}
+              </div>
+            )}
 
             {searchParams.error === '1' && (
               <AlertBanner

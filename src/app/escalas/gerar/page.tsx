@@ -54,11 +54,11 @@ export default async function GerarEscalaWizardPage({
   const step = Math.min(9, Math.max(1, Number(searchParams.step || '1')));
 
   const [employees, config, rules, coverage, operatingHours] = await Promise.all([
-    prisma.employee.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
-    prisma.storeConfig.findUnique({ where: { id: 'default' } }),
-    prisma.scheduleRule.findMany({ where: { active: true }, orderBy: { priority: 'asc' } }),
-    prisma.coverageRequirement.findMany({ where: { active: true }, orderBy: { priority: 'asc' } }),
-    prisma.operatingHour.findMany({ where: { storeId: 'default-store' }, orderBy: { dayOfWeek: 'asc' } }),
+    prisma.employee.findMany({ where: { storeId: activeStoreId, active: true }, orderBy: { name: 'asc' } }),
+    prisma.storeConfig.findFirst({ where: { storeId: activeStoreId } }),
+    prisma.scheduleRule.findMany({ where: { storeId: activeStoreId, active: true }, orderBy: { priority: 'asc' } }),
+    prisma.coverageRequirement.findMany({ where: { storeId: activeStoreId, active: true }, orderBy: { priority: 'asc' } }),
+    prisma.operatingHour.findMany({ where: { storeId: activeStoreId }, orderBy: { dayOfWeek: 'asc' } }),
   ]);
 
   const nextMonday = new Date();
@@ -193,7 +193,7 @@ export default async function GerarEscalaWizardPage({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
                   <Users className="w-4 h-4 text-primary" />
-                  {employees.length} funcionária(s) ativa(s)
+                  {employees.length} colaborador(es) ativo(s)
                 </span>
                 <Link href="/funcionarias" className="text-xs font-medium text-primary hover:underline">
                   Gerenciar equipe

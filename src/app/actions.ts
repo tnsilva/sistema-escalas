@@ -56,6 +56,10 @@ export async function loginAction(formData: FormData) {
     redirect('/login?error=1');
   }
 
+  if (user.verificationToken && !user.emailVerified) {
+    redirect(`/login?error=unverified&email=${encodeURIComponent(email)}`);
+  }
+
   await createSession({ id: user.id, role: user.role });
   redirect(redirectTo.startsWith('/') ? redirectTo : '/dashboard');
 }
@@ -86,9 +90,10 @@ export async function createUserAction(formData: FormData) {
     },
   });
 
+  const activeStoreId = await getActiveStoreId();
   await prisma.auditLog.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId: activeStoreId !== 'no-store' ? activeStoreId : undefined,
       userId: actor.id,
       action: 'CREATE_USER',
       details: `Usuario ${email} criado com perfil ${role}.`,
@@ -106,9 +111,10 @@ export async function toggleUserActiveAction(userId: string, active: boolean) {
     data: { active: !active },
   });
 
+  const activeStoreId = await getActiveStoreId();
   await prisma.auditLog.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId: activeStoreId !== 'no-store' ? activeStoreId : undefined,
       userId: actor.id,
       action: 'TOGGLE_USER_ACTIVE',
       details: `Usuario ${userId} alterado para ativo=${!active}.`,
@@ -123,6 +129,7 @@ export async function createEmployeeAction(formData: FormData) {
   const storeId = await getActiveStoreId();
   const name = String(formData.get('name') || '').trim();
   const role = String(formData.get('role') || 'ATENDENTE');
+  const gender = String(formData.get('gender') || 'NAO_INFORMADO');
   const weeklyHoursTarget = Number(formData.get('weeklyHoursTarget') || 44);
   const canOperateCashier = formData.get('canOperateCashier') === 'on';
   const canOpenStore = formData.get('canOpenStore') === 'on';
@@ -130,10 +137,13 @@ export async function createEmployeeAction(formData: FormData) {
   const unavailableDays = formData.getAll('unavailableDays').map((v) => Number(v));
 
   if (!name) return;
+  if (!storeId || storeId === 'no-store') {
+    redirect('/unidades');
+  }
 
   const [sub, activeCount] = await Promise.all([
     prisma.subscription.findUnique({ where: { storeId } }),
-    prisma.employee.count({ where: { active: true } }),
+    prisma.employee.count({ where: { storeId, active: true } }),
   ]);
 
   if (sub && sub.maxEmployees > 0 && activeCount >= sub.maxEmployees) {
@@ -142,9 +152,10 @@ export async function createEmployeeAction(formData: FormData) {
 
   await prisma.employee.create({
     data: {
-      storeId,
+      store: { connect: { id: storeId } },
       name,
       role,
+      gender,
       weeklyHoursTarget,
       canOperateCashier,
       canOpenStore,
@@ -171,38 +182,52 @@ export async function toggleEmployeeActiveAction(id: string, active: boolean) {
 
 export async function updateStoreConfigAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') {
+    redirect('/unidades');
+  }
 
-  await prisma.storeConfig.update({
-    where: { id: 'default' },
-    data: {
-      storeName: String(formData.get('storeName') || 'Unidade Matriz'),
-      regimeType: String(formData.get('regimeType') || '5x2'),
-      defaultWeeklyHours: Number(formData.get('defaultWeeklyHours') || 44),
-      seasonMode: String(formData.get('seasonMode') || 'NORMAL'),
-      minOpeningStaff: Number(formData.get('minOpeningStaff') || 2),
-      minClosingStaff: Number(formData.get('minClosingStaff') || 3),
-      consecutiveDaysOff: formData.get('consecutiveDaysOff') === 'on',
-      requireCashierClosing: formData.get('requireCashierClosing') === 'on',
-      supervisorPairRule: formData.get('supervisorPairRule') === 'on',
-      maxConsecutiveDays: Number(formData.get('maxConsecutiveDays') || 6),
-      maxWeeklyHours: Number(formData.get('maxWeeklyHours') || 44),
-      maxDailyHours: Number(formData.get('maxDailyHours') || 9),
-      minRestHours: Number(formData.get('minRestHours') || 11),
-      legalNightStart: String(formData.get('legalNightStart') || '22:00'),
-      maxNightShiftsPerWeek: Number(formData.get('maxNightShiftsPerWeek') || 3),
+  const payload = {
+    storeName: String(formData.get('storeName') || 'Unidade Matriz'),
+    regimeType: String(formData.get('regimeType') || '5x2'),
+    defaultWeeklyHours: Number(formData.get('defaultWeeklyHours') || 44),
+    seasonMode: String(formData.get('seasonMode') || 'NORMAL'),
+    minOpeningStaff: Number(formData.get('minOpeningStaff') || 2),
+    minClosingStaff: Number(formData.get('minClosingStaff') || 3),
+    consecutiveDaysOff: formData.get('consecutiveDaysOff') === 'on',
+    requireCashierClosing: formData.get('requireCashierClosing') === 'on',
+    supervisorPairRule: formData.get('supervisorPairRule') === 'on',
+    maxConsecutiveDays: Number(formData.get('maxConsecutiveDays') || 6),
+    maxWeeklyHours: Number(formData.get('maxWeeklyHours') || 44),
+    maxDailyHours: Number(formData.get('maxDailyHours') || 9),
+    minRestHours: Number(formData.get('minRestHours') || 11),
+    legalNightStart: String(formData.get('legalNightStart') || '22:00'),
+    maxNightShiftsPerWeek: Number(formData.get('maxNightShiftsPerWeek') || 3),
+  };
+
+  await prisma.storeConfig.upsert({
+    where: { storeId },
+    update: payload,
+    create: {
+      id: `cfg-${storeId}`,
+      storeId,
+      ...payload,
     },
   });
 
   revalidatePath('/regras');
   revalidatePath('/configuracoes');
+  revalidatePath('/escalas/gerar');
   revalidatePath('/');
 }
 
 export async function updateBackupPolicyAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   await prisma.storeSetting.upsert({
-    where: { storeId: DEFAULT_STORE_ID },
+    where: { storeId },
     update: {
       backupAutoEnabled: formData.get('backupAutoEnabled') === 'on',
       backupIntervalHours: Number(formData.get('backupIntervalHours') || 24),
@@ -211,7 +236,7 @@ export async function updateBackupPolicyAction(formData: FormData) {
       defaultBreakMinutes: Number(formData.get('defaultBreakMinutes') || 60),
     },
     create: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       locale: 'pt-BR',
       theme: 'light',
       backupAutoEnabled: formData.get('backupAutoEnabled') === 'on',
@@ -227,6 +252,7 @@ export async function updateBackupPolicyAction(formData: FormData) {
 
 export async function saveLaborRuleParamAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
 
   const code = String(formData.get('code') || '').trim();
   const value = String(formData.get('value') || '').trim();
@@ -238,7 +264,7 @@ export async function saveLaborRuleParamAction(formData: FormData) {
   await prisma.laborRuleParameter.upsert({
     where: {
       storeId_code: {
-        storeId: DEFAULT_STORE_ID,
+        storeId,
         code,
       },
     },
@@ -249,7 +275,7 @@ export async function saveLaborRuleParamAction(formData: FormData) {
       active: true,
     },
     create: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       code,
       value,
       valueType,
@@ -260,6 +286,105 @@ export async function saveLaborRuleParamAction(formData: FormData) {
 
   revalidatePath('/regras');
   revalidatePath('/configuracoes');
+}
+
+export async function applyRulePresetAction(formData: FormData) {
+  const actor = await requireUser('GERENTE');
+  const { getRulePreset } = await import('@/lib/rule-presets');
+  const storeId = await getActiveStoreId();
+  const presetCode = String(formData.get('presetCode') || '');
+  const preset = getRulePreset(presetCode);
+  if (!preset) return;
+
+  await prisma.storeConfig.updateMany({
+    where: { storeId },
+    data: {
+      regimeType: preset.regimeType,
+      defaultWeeklyHours: preset.defaultWeeklyHours,
+      maxWeeklyHours: preset.defaultWeeklyHours,
+      maxDailyHours: Math.ceil(preset.maxDailyHours),
+      minRestHours: preset.minRestHours,
+      maxConsecutiveDays: preset.maxConsecutiveDays,
+      consecutiveDaysOff: preset.consecutiveDaysOff,
+    },
+  });
+
+  const paramsToSync = [
+    {
+      code: 'MAX_WEEKLY_HOURS',
+      value: String(preset.defaultWeeklyHours),
+      description: `Teto semanal (${preset.legalBasis})`,
+    },
+    {
+      code: 'MAX_DAILY_HOURS',
+      value: String(preset.maxDailyHours),
+      description: `Teto diário (${preset.title})`,
+    },
+    {
+      code: 'MIN_REST_HOURS',
+      value: String(preset.minRestHours),
+      description: 'Descanso interjornada mínimo (CLT Art. 66)',
+    },
+    {
+      code: 'MIN_DSR_HOURS',
+      value: String(preset.dsrHours),
+      description: `DSR mínimo consecutivo (${preset.legalBasis})`,
+    },
+    {
+      code: 'INTRADAY_BREAK_MIN',
+      value: String(preset.intradayBreakMinutes),
+      description: 'Intervalo intrajornada mínimo para jornadas > 6h',
+    },
+    {
+      code: 'MAX_CONSECUTIVE_SUNDAYS',
+      value: String(preset.maxConsecutiveSundays),
+      description: 'Limite de domingos consecutivos antes de alerta',
+    },
+    {
+      code: 'FEMALE_SUNDAY_ALTERNATION',
+      value: String(preset.femaleSundayAlternation),
+      description: 'Revezamento dominical feminino (1 = domingo sim, outro não | 0 = livre)',
+    },
+    {
+      code: 'ALLOW_ACCUMULATED_DAYS_OFF',
+      value: String(preset.allowAccumulatedDaysOff ?? 0),
+      description: 'Acúmulo de folgas após ciclo > 7 dias fora da base (1 = sim, 0 = não)',
+    },
+    {
+      code: 'MAX_AWAY_CYCLE_DAYS',
+      value: String(preset.maxAwayCycleDays ?? preset.maxConsecutiveDays),
+      description: 'Ciclo máximo fora da base antes do gozo das folgas acumuladas',
+    },
+  ];
+
+  for (const p of paramsToSync) {
+    await prisma.laborRuleParameter.upsert({
+      where: { storeId_code: { storeId, code: p.code } },
+      update: { value: p.value, description: p.description, active: true },
+      create: {
+        storeId,
+        code: p.code,
+        value: p.value,
+        valueType: 'NUMBER',
+        description: p.description,
+        active: true,
+      },
+    });
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      storeId,
+      userId: actor.id,
+      action: 'APPLY_RULE_PRESET',
+      details: `Modelo de regras "${preset.title}" (${preset.legalBasis}) aplicado.`,
+    },
+  });
+
+  revalidatePath('/regras');
+  revalidatePath('/configuracoes');
+  revalidatePath('/escalas');
+  revalidatePath('/escalas/gerar');
 }
 
 export async function generateScheduleAction(formData: FormData) {
@@ -290,24 +415,58 @@ export async function updateShiftManualAction(
   newShiftType: string
 ) {
   const actor = await requireUser('SUPERVISORA');
+  const { resolveShiftPresetForDay, pickStaggeredBreak } = await import('@/lib/shift-times');
 
-  const timesMap: Record<string, [string, string, string, string] | null> = {
-    FOLGA: null,
-    ABERTURA: ['10:30', '19:18', '14:00', '15:00'],
-    INTERMEDIARIO: ['13:40', '22:28', '17:30', '18:30'],
-    FECHAMENTO: ['14:30', '23:18', '18:30', '19:30'],
-  };
+  const currentShift = await prisma.scheduleShift.findUnique({
+    where: { id: shiftId },
+    include: { schedule: true },
+  });
+  if (!currentShift) return;
 
-  const t = timesMap[newShiftType] ?? null;
+  let startTime: string | null = null;
+  let endTime: string | null = null;
+  let breakStart: string | null = null;
+  let breakEnd: string | null = null;
+
+  if (newShiftType !== 'FOLGA') {
+    const storeId = currentShift.schedule.storeId;
+    const [templates, siblingShifts] = await Promise.all([
+      prisma.shiftTemplate.findMany({ where: { storeId, active: true } }),
+      prisma.scheduleShift.findMany({
+        where: {
+          scheduleId,
+          date: currentShift.date,
+          shiftType: newShiftType,
+          id: { not: shiftId },
+        },
+        select: { breakStart: true, breakEnd: true },
+      }),
+    ]);
+
+    const preset = resolveShiftPresetForDay(
+      newShiftType,
+      currentShift.dayOfWeek,
+      currentShift.schedule.seasonMode,
+      templates
+    );
+
+    if (preset) {
+      const staggered = pickStaggeredBreak(preset, siblingShifts);
+      startTime = preset.startTime;
+      endTime = preset.endTime;
+      breakStart = staggered.breakStart;
+      breakEnd = staggered.breakEnd;
+    }
+  }
 
   await prisma.scheduleShift.update({
     where: { id: shiftId },
     data: {
       shiftType: newShiftType,
-      startTime: t ? t[0] : null,
-      endTime: t ? t[1] : null,
-      breakStart: t ? t[2] : null,
-      breakEnd: t ? t[3] : null,
+      startTime,
+      endTime,
+      breakStart,
+      breakEnd,
       isManual: true,
     },
   });
@@ -378,22 +537,30 @@ export async function updateShiftDetailsAction(
 export async function publishScheduleAction(scheduleId: string) {
   const actor = await requireUser('SUPERVISORA');
 
-  const [schedule, employees, config, coverageRequirements, laborParams] = await Promise.all([
-    prisma.schedule.findUnique({ where: { id: scheduleId }, include: { shifts: true } }),
+  const schedule = await prisma.schedule.findUnique({
+    where: { id: scheduleId },
+    include: { shifts: true },
+  });
+  if (!schedule) {
+    throw new Error('Escala nao encontrada para publicacao.');
+  }
+
+  const [employees, config, coverageRequirements, laborParams] = await Promise.all([
     prisma.employee.findMany({
-      where: { active: true },
+      where: { storeId: schedule.storeId, active: true },
       include: {
         absences: { where: { status: 'ATIVA' } },
         skills: { include: { skill: true } },
       },
     }),
-    prisma.storeConfig.findUnique({ where: { id: 'default' } }),
-    prisma.coverageRequirement.findMany({ where: { active: true } }),
-    prisma.laborRuleParameter.findMany({ where: { storeId: DEFAULT_STORE_ID, active: true } }),
+    prisma.storeConfig.findFirst({ where: { storeId: schedule.storeId } }) ||
+      prisma.storeConfig.findUnique({ where: { id: 'default' } }),
+    prisma.coverageRequirement.findMany({ where: { storeId: schedule.storeId, active: true } }),
+    prisma.laborRuleParameter.findMany({ where: { storeId: schedule.storeId, active: true } }),
   ]);
 
-  if (!schedule || !config) {
-    throw new Error('Escala ou configuracao nao encontrada para publicacao.');
+  if (!config) {
+    throw new Error('Configuracao da loja nao encontrada para publicacao.');
   }
 
   const warnings = validateScheduleShifts(
@@ -428,7 +595,7 @@ export async function publishScheduleAction(scheduleId: string) {
   await prisma.auditLog.create({
     data: {
       scheduleId,
-      storeId: DEFAULT_STORE_ID,
+      storeId: schedule.storeId,
       userId: actor.id,
       action: 'PUBLICACAO',
       details: 'Escala marcada como PUBLICADA.',
@@ -514,12 +681,15 @@ export async function createAbsenceAction(formData: FormData) {
 export async function createWorkRegimeAction(formData: FormData) {
   await requireUser('GERENTE');
 
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
+
   const name = String(formData.get('name') || '').trim();
   if (!name) return;
 
   await prisma.workRegime.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       name,
       weeklyHours: Number(formData.get('weeklyHours') || 44),
       daysPerWeek: Number(formData.get('daysPerWeek') || 5),
@@ -557,13 +727,15 @@ export async function createContractAction(formData: FormData) {
 
 export async function createOperatingTemplateAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   const name = String(formData.get('name') || '').trim();
   if (!name) return;
 
   await prisma.operatingTemplate.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       name,
       seasonMode: String(formData.get('seasonMode') || 'NORMAL'),
       startDate: String(formData.get('startDate') || '') || null,
@@ -577,13 +749,15 @@ export async function createOperatingTemplateAction(formData: FormData) {
 
 export async function createCoverageRequirementAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   const startTime = String(formData.get('startTime') || '11:00');
   const endTime = String(formData.get('endTime') || '22:00');
 
   await prisma.coverageRequirement.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       templateId: String(formData.get('templateId') || '') || null,
       dayOfWeek: formData.get('dayOfWeek') ? Number(formData.get('dayOfWeek')) : null,
       specificDate: String(formData.get('specificDate') || '') || null,
@@ -601,13 +775,15 @@ export async function createCoverageRequirementAction(formData: FormData) {
 
 export async function createRuleAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   const title = String(formData.get('title') || '').trim();
   if (!title) return;
 
   await prisma.scheduleRule.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       title,
       description: String(formData.get('description') || ''),
       category: String(formData.get('category') || 'OPERACIONAL'),
@@ -625,13 +801,15 @@ export async function createRuleAction(formData: FormData) {
 
 export async function createDemandForecastAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   const date = String(formData.get('date') || '');
   if (!date) return;
 
   await prisma.demandForecast.create({
     data: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       date,
       startTime: String(formData.get('startTime') || '11:00'),
       endTime: String(formData.get('endTime') || '22:00'),
@@ -645,14 +823,16 @@ export async function createDemandForecastAction(formData: FormData) {
 
 export async function updateThemeAction(formData: FormData) {
   await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
 
   const theme = String(formData.get('theme') || 'light');
 
   await prisma.storeSetting.upsert({
-    where: { storeId: DEFAULT_STORE_ID },
+    where: { storeId },
     update: { theme },
     create: {
-      storeId: DEFAULT_STORE_ID,
+      storeId,
       locale: 'pt-BR',
       theme,
       coverageGranularity: 30,
@@ -837,6 +1017,7 @@ export async function verifyBackupAction(backupId: string) {
 }
 
 export async function registerAction(formData: FormData) {
+  const { sendVerificationEmail } = await import('@/lib/mailer');
   const name = String(formData.get('name') || '').trim();
   const email = String(formData.get('email') || '').trim().toLowerCase();
   const password = String(formData.get('password') || '');
@@ -851,13 +1032,33 @@ export async function registerAction(formData: FormData) {
     redirect('/cadastro?error=exists');
   }
 
+  const slugBase = companyName
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  const org = await prisma.organization.create({
+    data: {
+      name: companyName,
+      slug: `${slugBase || 'empresa'}-${Date.now().toString(36)}`,
+    },
+  });
+
+  const verificationToken = crypto.randomBytes(24).toString('hex');
+  const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
   const user = await prisma.user.create({
     data: {
+      organizationId: org.id,
       name,
       email,
       role: 'GERENTE',
       active: true,
       passwordHash: hashPassword(password),
+      emailVerified: null,
+      verificationToken,
+      verificationExpires,
     },
   });
 
@@ -866,6 +1067,7 @@ export async function registerAction(formData: FormData) {
   await prisma.store.create({
     data: {
       id: storeId,
+      organizationId: org.id,
       name: companyName,
       timezone: 'America/Sao_Paulo',
       active: true,
@@ -907,33 +1109,105 @@ export async function registerAction(formData: FormData) {
 
   await prisma.auditLog.create({
     data: {
+      storeId,
       userId: user.id,
       action: 'REGISTER_ACCOUNT',
       details: `Nova conta e unidade inicial "${companyName}" cadastrada por ${email}.`,
     },
   });
 
-  await createSession({ id: user.id, role: user.role });
-  redirect('/dashboard');
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || '';
+  const verifyPath = `/confirmar-email?token=${verificationToken}`;
+  const verifyUrl = baseUrl ? `${baseUrl}${verifyPath}` : verifyPath;
+  const mailRes = await sendVerificationEmail({ to: email, name, verifyUrl });
+
+  if (mailRes.sent) {
+    redirect(`/cadastro?pending=1&email=${encodeURIComponent(email)}`);
+  }
+  redirect(
+    `/cadastro?pending=1&email=${encodeURIComponent(email)}&verifyUrl=${encodeURIComponent(verifyPath)}`
+  );
+}
+
+export async function resendVerificationAction(formData: FormData) {
+  const { sendVerificationEmail } = await import('@/lib/mailer');
+  const email = String(formData.get('email') || '').trim().toLowerCase();
+  if (!email) redirect('/login');
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.emailVerified) {
+    redirect('/login?verified=1');
+  }
+
+  const verificationToken = crypto.randomBytes(24).toString('hex');
+  const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { verificationToken, verificationExpires },
+  });
+
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || '';
+  const verifyPath = `/confirmar-email?token=${verificationToken}`;
+  const mailRes = await sendVerificationEmail({
+    to: email,
+    name: user.name,
+    verifyUrl: baseUrl ? `${baseUrl}${verifyPath}` : verifyPath,
+  });
+
+  if (mailRes.sent) {
+    redirect(`/cadastro?pending=1&email=${encodeURIComponent(email)}`);
+  }
+  redirect(
+    `/cadastro?pending=1&email=${encodeURIComponent(email)}&verifyUrl=${encodeURIComponent(verifyPath)}`
+  );
 }
 
 export async function createStoreAction(formData: FormData) {
   const actor = await requireUser('GERENTE');
+  const { cookies } = await import('next/headers');
   const name = String(formData.get('name') || '').trim();
+  const companyName = String(formData.get('companyName') || '').trim();
   const timezone = String(formData.get('timezone') || 'America/Sao_Paulo').trim();
 
   if (!name) {
     throw new Error('Nome da unidade obrigatorio.');
   }
 
+  let organizationId = actor.organizationId || null;
+  if (!organizationId) {
+    const orgLabel = companyName || name;
+    const slugBase = orgLabel
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const org = await prisma.organization.create({
+      data: {
+        name: orgLabel,
+        slug: `${slugBase || 'empresa'}-${Date.now().toString(36)}`,
+      },
+    });
+    organizationId = org.id;
+    await prisma.user.update({
+      where: { id: actor.id },
+      data: { organizationId },
+    });
+  }
+
   const activeStoreId = await getActiveStoreId();
   const [entitlements, sub, storesCount] = await Promise.all([
     getStoreEntitlements(activeStoreId),
-    prisma.subscription.findUnique({ where: { storeId: activeStoreId } }),
-    prisma.store.count({ where: { active: true } }),
+    activeStoreId !== 'no-store'
+      ? prisma.subscription.findUnique({ where: { storeId: activeStoreId } })
+      : Promise.resolve(null),
+    prisma.store.count({ where: { organizationId, active: true } }),
   ]);
 
-  if (!entitlements.hasFeature('MULTI_UNIT') || (sub && sub.maxUnits > 0 && storesCount >= sub.maxUnits)) {
+  if (
+    storesCount >= 1 &&
+    (!entitlements.hasFeature('MULTI_UNIT') || (sub && sub.maxUnits > 0 && storesCount >= sub.maxUnits))
+  ) {
     redirect('/unidades?error=limit');
   }
 
@@ -941,6 +1215,7 @@ export async function createStoreAction(formData: FormData) {
   const store = await prisma.store.create({
     data: {
       id: storeId,
+      organizationId,
       name,
       timezone,
       active: true,
@@ -974,15 +1249,27 @@ export async function createStoreAction(formData: FormData) {
     },
   });
 
+  cookies().set('mogesca_store', store.id, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+  });
+
+  revalidatePath('/', 'layout');
   revalidatePath('/unidades');
   revalidatePath('/dashboard');
 }
 
 export async function switchStoreAction(storeId: string) {
-  await requireUser('OPERADORA');
+  const actor = await requireUser('OPERADORA');
   const { cookies } = await import('next/headers');
   const store = await prisma.store.findUnique({ where: { id: storeId } });
   if (!store) return;
+
+  if (actor.role !== 'ADMIN' && (!actor.organizationId || store.organizationId !== actor.organizationId)) {
+    throw new Error('Sem permissao para acessar esta unidade.');
+  }
 
   cookies().set('mogesca_store', store.id, {
     httpOnly: true,
@@ -998,7 +1285,6 @@ export async function switchStoreAction(storeId: string) {
 
 export async function subscribeAsaasAction(formData: FormData) {
   const actor = await requireUser('GERENTE');
-  const { cookies } = await import('next/headers');
   const { resolvePlan, getPlanPriceCents } = await import('@/lib/plans');
   const {
     createOrFindAsaasCustomer,
@@ -1008,10 +1294,16 @@ export async function subscribeAsaasAction(formData: FormData) {
   } = await import('@/services/asaas-service');
 
   if (!isAsaasConfigured()) {
-    redirect('/assinatura?error=' + encodeURIComponent('ASAAS_API_KEY nao configurada no servidor.'));
+    redirect(
+      '/assinatura?error=' +
+        encodeURIComponent(
+          'O pagamento online está temporariamente indisponível. Tente novamente em instantes ou fale com o suporte.'
+        )
+    );
   }
 
-  const storeId = cookies().get('mogesca_store')?.value || DEFAULT_STORE_ID;
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
   const rawPlanCode = String(formData.get('planCode') || 'PRO');
   const plan = resolvePlan(rawPlanCode);
   if (plan.code === 'ENTERPRISE' || plan.monthlyPriceCents === 0) {
@@ -1093,7 +1385,16 @@ export async function subscribeAsaasAction(formData: FormData) {
       },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Erro ao integrar com Asaas.';
+    console.error('[createSubscriptionAction]', err);
+    const raw = err instanceof Error ? err.message : '';
+    const isSafeUserMsg =
+      raw.includes('CPF') ||
+      raw.includes('CNPJ') ||
+      raw.includes('pagamento') ||
+      raw.includes('plano');
+    const msg = isSafeUserMsg
+      ? raw
+      : 'Não foi possível concluir a assinatura neste momento. Verifique os dados informados (nome e CPF/CNPJ) e tente novamente.';
     redirect('/assinatura?error=' + encodeURIComponent(msg));
   }
 
@@ -1103,10 +1404,10 @@ export async function subscribeAsaasAction(formData: FormData) {
 
 export async function cancelSubscriptionAction() {
   const actor = await requireUser('GERENTE');
-  const { cookies } = await import('next/headers');
   const { cancelAsaasSubscription, isAsaasConfigured } = await import('@/services/asaas-service');
 
-  const storeId = cookies().get('mogesca_store')?.value || DEFAULT_STORE_ID;
+  const storeId = await getActiveStoreId();
+  if (!storeId || storeId === 'no-store') redirect('/unidades');
   const sub = await prisma.subscription.findUnique({ where: { storeId } });
   if (!sub) return;
 
@@ -1508,4 +1809,177 @@ export async function adminUpdateSubscriptionAction(formData: FormData) {
 
   revalidatePath('/backoffice');
   revalidatePath('/assinatura');
+}
+
+export async function updateStoreAction(formData: FormData) {
+  const actor = await requireUser('GERENTE');
+  const id = String(formData.get('id') || '').trim();
+  const name = String(formData.get('name') || '').trim();
+  const timezone = String(formData.get('timezone') || 'America/Sao_Paulo').trim();
+  if (!id || !name) return;
+
+  const store = await prisma.store.findUnique({ where: { id } });
+  if (!store) return;
+  if (actor.role !== 'ADMIN' && store.organizationId !== actor.organizationId) {
+    throw new Error('Sem permissao para editar esta unidade.');
+  }
+
+  await prisma.store.update({ where: { id }, data: { name, timezone } });
+  await prisma.storeConfig.updateMany({ where: { storeId: id }, data: { storeName: name } });
+  revalidatePath('/unidades');
+  revalidatePath('/dashboard');
+  revalidatePath('/', 'layout');
+}
+
+export async function deleteStoreAction(id: string) {
+  const actor = await requireUser('GERENTE');
+  const { cookies } = await import('next/headers');
+  const store = await prisma.store.findUnique({ where: { id } });
+  if (!store) return;
+  if (actor.role !== 'ADMIN' && store.organizationId !== actor.organizationId) {
+    throw new Error('Sem permissao para excluir esta unidade.');
+  }
+
+  await prisma.store.delete({ where: { id } });
+  if (cookies().get('mogesca_store')?.value === id) {
+    cookies().delete('mogesca_store');
+  }
+  revalidatePath('/unidades');
+  revalidatePath('/dashboard');
+  revalidatePath('/', 'layout');
+}
+
+export async function updateEmployeeAction(formData: FormData) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  const id = String(formData.get('id') || '').trim();
+  const name = String(formData.get('name') || '').trim();
+  const role = String(formData.get('role') || 'ATENDENTE');
+  const gender = String(formData.get('gender') || 'NAO_INFORMADO');
+  const weeklyHoursTarget = Number(formData.get('weeklyHoursTarget') || 44);
+  const canOperateCashier = formData.get('canOperateCashier') === 'on';
+  const canOpenStore = formData.get('canOpenStore') === 'on';
+  const canCloseStore = formData.get('canCloseStore') === 'on';
+  const unavailableDays = formData.getAll('unavailableDays').map((v) => Number(v));
+
+  if (!id || !name) return;
+
+  await prisma.employee.updateMany({
+    where: { id, storeId },
+    data: {
+      name,
+      role,
+      gender,
+      weeklyHoursTarget,
+      canOperateCashier,
+      canOpenStore,
+      canCloseStore,
+      unavailableDays: JSON.stringify(unavailableDays),
+    },
+  });
+
+  revalidatePath('/funcionarias');
+  revalidatePath('/dashboard');
+}
+
+export async function deleteEmployeeAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.employee.deleteMany({ where: { id, storeId } });
+  revalidatePath('/funcionarias');
+  revalidatePath('/dashboard');
+}
+
+export async function deleteAvailabilityAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.availability.deleteMany({ where: { id, employee: { storeId } } });
+  revalidatePath('/disponibilidade');
+}
+
+export async function deleteAbsenceAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.absence.deleteMany({ where: { id, employee: { storeId } } });
+  revalidatePath('/disponibilidade');
+}
+
+export async function deleteWorkRegimeAction(id: string) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.workRegime.deleteMany({ where: { id, storeId } });
+  revalidatePath('/jornadas');
+}
+
+export async function deleteContractAction(id: string) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.contract.deleteMany({ where: { id, employee: { storeId } } });
+  revalidatePath('/jornadas');
+}
+
+export async function toggleScheduleRuleAction(id: string, active: boolean) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.scheduleRule.updateMany({ where: { id, storeId }, data: { active: !active } });
+  revalidatePath('/regras');
+}
+
+export async function deleteScheduleRuleAction(id: string) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.scheduleRule.deleteMany({ where: { id, storeId } });
+  revalidatePath('/regras');
+}
+
+export async function deleteOperatingTemplateAction(id: string) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.operatingTemplate.deleteMany({ where: { id, storeId } });
+  revalidatePath('/funcionamento');
+}
+
+export async function deleteSpecialDayAction(id: string) {
+  await requireUser('GERENTE');
+  const storeId = await getActiveStoreId();
+  await prisma.specialDay.deleteMany({ where: { id, storeId } });
+  revalidatePath('/funcionamento');
+}
+
+export async function deleteCoverageRequirementAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.coverageRequirement.deleteMany({ where: { id, storeId } });
+  revalidatePath('/cobertura');
+}
+
+export async function deleteDemandForecastAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.demandForecast.deleteMany({ where: { id, storeId } });
+  revalidatePath('/cobertura');
+}
+
+export async function deleteScheduleAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.schedule.deleteMany({ where: { id, storeId } });
+  revalidatePath('/escalas');
+  revalidatePath('/dashboard');
+  revalidatePath('/relatorios');
+  revalidatePath('/historico');
+}
+
+export async function deleteScenarioAction(id: string) {
+  await requireUser('SUPERVISORA');
+  const storeId = await getActiveStoreId();
+  await prisma.scenario.deleteMany({ where: { id, storeId } });
+  revalidatePath('/cenarios');
+}
+
+export async function deleteSwapRequestAction(id: string) {
+  await requireUser('OPERADORA');
+  const storeId = await getActiveStoreId();
+  await prisma.shiftSwapRequest.deleteMany({ where: { id, schedule: { storeId } } });
+  revalidatePath('/trocas');
 }

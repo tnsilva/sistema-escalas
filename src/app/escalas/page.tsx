@@ -1,18 +1,20 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Sparkles, Download, CalendarDays, SlidersHorizontal } from 'lucide-react';
+import { Sparkles, Download, CalendarDays, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { validateScheduleShifts } from '@/lib/validator';
 import ScheduleGrid from '@/components/ScheduleGrid';
-import { generateScheduleAction } from '../actions';
+import { deleteScheduleAction, generateScheduleAction } from '../actions';
+import { formatDateBR } from '@/lib/date-br';
 import { requireRouteRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
 import { getStoreEntitlements } from '@/lib/plan-guard';
 import { PlanUpgradeGate } from '@/components/feedback/PlanUpgradeGate';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { AlertBanner, EmptyState } from '@/components/feedback/Feedback';
+import { FormModalTrigger } from '@/components/ui/Modal';
+import { PageGuide } from '@/components/ui/HelpTip';
 
 export default async function EscalasPage({
   searchParams,
@@ -24,13 +26,14 @@ export default async function EscalasPage({
   const entitlements = await getStoreEntitlements(activeStoreId);
   const canAutoGenerate = entitlements.hasFeature('AUTO_GENERATOR');
 
-  const [schedules, employees, config, defaultConfig, coverageRequirements, laborParams] = await Promise.all([
+  const [schedules, employees, config, defaultConfig, coverageRequirements, laborParams, shiftTemplates] = await Promise.all([
     prisma.schedule.findMany({ where: { storeId: activeStoreId }, orderBy: { createdAt: 'desc' } }),
     prisma.employee.findMany({ where: { active: true, storeId: activeStoreId }, orderBy: { createdAt: 'asc' } }),
     prisma.storeConfig.findUnique({ where: { storeId: activeStoreId } }),
     prisma.storeConfig.findUnique({ where: { id: 'default' } }),
     prisma.coverageRequirement.findMany({ where: { active: true, storeId: activeStoreId } }),
     prisma.laborRuleParameter.findMany({ where: { storeId: activeStoreId, active: true } }),
+    prisma.shiftTemplate.findMany({ where: { storeId: activeStoreId, active: true } }),
   ]);
   const effectiveConfig = config || defaultConfig;
 
@@ -102,20 +105,39 @@ export default async function EscalasPage({
         </div>
       </div>
 
-      {/* Quick Generator Card (Pro+) */}
+      <PageGuide
+        title="Como funciona a tela de Escalas"
+        summary="Gere escalas automáticas, ajuste turnos/intervalos na grade e publique com validação."
+        tips={[
+          'Ao alterar o turno de uma célula (Abertura, Intermediário, Fechamento), o sistema carrega automaticamente os horários daquele dia da semana e escolhe um intervalo diferente dos colegas.',
+          'Clique em qualquer célula da grade para ajustar horários exatos ou intervalo no painel lateral.',
+          'Antes de publicar, o validador independente verifica cobertura, descansos de 11h, folgas e regra dominical.',
+        ]}
+        links={[
+          { label: 'Horários e Turnos', href: '/funcionamento' },
+          { label: 'Regras e Leis', href: '/regras' },
+          { label: 'Equipe', href: '/funcionarias' },
+          { label: 'Simular Cenários', href: '/cenarios' },
+        ]}
+      />
+
+      {/* Quick Generator Modal (Pro+) */}
       {canAutoGenerate ? (
-        <Card className="print:hidden">
-          <CardHeader>
-            <div>
-              <CardTitle>Gerar nova escala automática</CardTitle>
-              <CardDescription>
-                Escolha a data inicial e o horizonte (semanal, quinzenal ou mensal) respeitando cobertura e regras ativas.
-              </CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <form action={handleGenerate} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <div className="md:col-span-3">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-border bg-surface print:hidden">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Gerar nova escala automática</p>
+            <p className="text-xs text-text-secondary">
+              Escolha a data inicial e o horizonte (semanal, quinzenal ou mensal) respeitando cobertura e regras ativas.
+            </p>
+          </div>
+          <FormModalTrigger
+            triggerLabel="Gerar escala"
+            triggerIcon={<Sparkles className="w-4 h-4" />}
+            title="Gerar nova escala automática"
+            description="Escolha a data inicial e o horizonte respeitando cobertura e regras ativas."
+          >
+            <form action={handleGenerate} className="space-y-4">
+              <div>
                 <FieldLabel htmlFor="quick-start-date" required>
                   Data inicial
                 </FieldLabel>
@@ -128,7 +150,7 @@ export default async function EscalasPage({
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div>
                 <FieldLabel htmlFor="quick-days">Horizonte</FieldLabel>
                 <Select id="quick-days" name="numDays" defaultValue="7">
                   <option value="7">Semanal (7 dias)</option>
@@ -137,7 +159,7 @@ export default async function EscalasPage({
                 </Select>
               </div>
 
-              <div className="md:col-span-4">
+              <div>
                 <FieldLabel htmlFor="quick-title">Título / Identificação</FieldLabel>
                 <Input
                   id="quick-title"
@@ -147,15 +169,13 @@ export default async function EscalasPage({
                 />
               </div>
 
-              <div className="md:col-span-3">
-                <Button type="submit" variant="primary" className="w-full">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Gerar automaticamente</span>
-                </Button>
-              </div>
+              <Button type="submit" variant="primary" className="w-full">
+                <Sparkles className="w-4 h-4" />
+                <span>Gerar automaticamente</span>
+              </Button>
             </form>
-          </CardContent>
-        </Card>
+          </FormModalTrigger>
+        </div>
       ) : (
         <div className="print:hidden">
           <PlanUpgradeGate
@@ -186,23 +206,33 @@ export default async function EscalasPage({
       )}
 
       {schedules.length > 0 && (
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {schedules.map((sc) => {
-            const isActive = sc.id === currentSchedule?.id;
-            return (
-              <Link
-                key={sc.id}
-                href={`/escalas?id=${sc.id}`}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors tabular-nums ${
-                  isActive
-                    ? 'bg-primary text-primary-foreground border-primary shadow-soft'
-                    : 'bg-surface text-text-secondary border-border hover:bg-surface-secondary hover:text-foreground'
-                }`}
-              >
-                {sc.title} ({sc.startDate})
-              </Link>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <div className="flex flex-wrap gap-2">
+            {schedules.map((sc) => {
+              const isActive = sc.id === currentSchedule?.id;
+              return (
+                <Link
+                  key={sc.id}
+                  href={`/escalas?id=${sc.id}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors tabular-nums ${
+                    isActive
+                      ? 'bg-primary text-primary-foreground border-primary shadow-soft'
+                      : 'bg-surface text-text-secondary border-border hover:bg-surface-secondary hover:text-foreground'
+                  }`}
+                >
+                  {sc.title} ({formatDateBR(sc.startDate)})
+                </Link>
+              );
+            })}
+          </div>
+          {currentSchedule && (
+            <form action={deleteScheduleAction.bind(null, currentSchedule.id)}>
+              <Button type="submit" variant="outline" size="sm" className="text-danger border-danger/30 hover:bg-danger/10">
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Excluir escala</span>
+              </Button>
+            </form>
+          )}
         </div>
       )}
 
@@ -216,6 +246,7 @@ export default async function EscalasPage({
           config={effectiveConfig || undefined}
           coverageRequirements={coverageRequirements}
           laborParams={laborParams}
+          shiftTemplates={shiftTemplates}
         />
       ) : (
         <EmptyState

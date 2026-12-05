@@ -42,7 +42,7 @@ test('fluxo completo de escala com bloqueio de publicacao e comparacao de versoe
   await subRow.locator('select').first().selectOption('FOLGA');
 
   await page.getByRole('button', { name: 'Publicar Escala' }).click();
-  await expect(page.getByText('Publicacao bloqueada')).toBeVisible();
+  await expect(page.getByText('Publicacao bloqueada').first()).toBeVisible();
 
   const compareCard = page
     .locator('h4', { hasText: 'Comparacao visual de versoes' })

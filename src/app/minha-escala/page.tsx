@@ -3,6 +3,7 @@ import { CalendarDays, Clock, Coffee, ArrowLeftRight, CalendarOff } from 'lucide
 import { prisma } from '@/lib/prisma';
 import { requireRouteRole, isAuthorizedRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
+import { formatDateBR, formatDateRangeBR } from '@/lib/date-br';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
@@ -176,7 +177,7 @@ export default async function MinhaEscalaPage({
                 <CardTitle>Meus turnos</CardTitle>
                 <CardDescription>
                   {latestSchedule
-                    ? `${latestSchedule.title} (${latestSchedule.startDate} até ${latestSchedule.endDate})`
+                    ? `${latestSchedule.title} (${formatDateRangeBR(latestSchedule.startDate, latestSchedule.endDate)})`
                     : 'Nenhuma escala publicada ainda'}
                 </CardDescription>
               </div>
@@ -210,7 +211,7 @@ export default async function MinhaEscalaPage({
                             <p className="text-xs font-semibold text-foreground">
                               {DAY_NAMES[s.dayOfWeek]}
                             </p>
-                            <p className="text-[11px] text-text-muted tabular-nums">{s.date}</p>
+                            <p className="text-[11px] text-text-muted tabular-nums">{formatDateBR(s.date)}</p>
                           </div>
                           <Badge
                             variant={
@@ -270,7 +271,7 @@ export default async function MinhaEscalaPage({
                     className="p-3 rounded-xl border border-border bg-surface-secondary/40 flex items-center justify-between text-xs tabular-nums"
                   >
                     <span>
-                      {a.startDate} até {a.endDate} {a.reason ? `• ${a.reason}` : ''}
+                      {formatDateRangeBR(a.startDate, a.endDate)} {a.reason ? `• ${a.reason}` : ''}
                     </span>
                     <Badge variant="warning">{a.type}</Badge>
                   </div>

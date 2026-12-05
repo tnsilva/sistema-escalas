@@ -2,11 +2,12 @@ import { UserPlus } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { createUserAction, toggleUserActiveAction } from '@/app/actions';
 import { requireUser } from '@/lib/auth';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
+import { FormModalTrigger } from '@/components/ui/Modal';
 
 export default async function UsuariosPage() {
   await requireUser('ADMIN');
@@ -15,24 +16,22 @@ export default async function UsuariosPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-semibold text-foreground tracking-tight">
-          Usuarios e perfis
-        </h1>
-        <p className="text-sm text-text-secondary mt-0.5">
-          Controle de acesso por perfil (Operadora, Supervisora, Gerente e Admin).
-        </p>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Novo usuário</CardTitle>
-            <CardDescription>Crie contas com nível de acesso específico para a operação.</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form action={createUserAction} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-semibold text-foreground tracking-tight">
+            Usuarios e perfis
+          </h1>
+          <p className="text-sm text-text-secondary mt-0.5">
+            Controle de acesso por perfil (Operadora, Supervisora, Gerente e Admin).
+          </p>
+        </div>
+        <FormModalTrigger
+          triggerLabel="Novo usuário"
+          triggerIcon={<UserPlus className="w-4 h-4" />}
+          title="Novo usuário"
+          description="Crie contas com nível de acesso específico para a operação."
+        >
+          <form action={createUserAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <FieldLabel htmlFor="u-name" required>Nome</FieldLabel>
               <Input id="u-name" name="name" placeholder="Nome" required />
@@ -54,15 +53,15 @@ export default async function UsuariosPage() {
               <FieldLabel htmlFor="u-pass" required>Senha inicial</FieldLabel>
               <Input id="u-pass" name="password" type="password" minLength={6} placeholder="Mín. 6 caracteres" required />
             </div>
-            <div>
+            <div className="sm:col-span-2 pt-2">
               <Button type="submit" variant="primary" className="w-full">
                 <UserPlus className="w-4 h-4" />
                 <span>Criar usuário</span>
               </Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </FormModalTrigger>
+      </div>
 
       <Card className="overflow-hidden">
         <CardHeader>

@@ -20,11 +20,18 @@ import {
   updateShiftManualAction,
 } from '@/app/actions';
 import { validateScheduleShifts, type ValidationWarning } from '@/lib/validator';
+import { formatDateBR, formatDateRangeBR } from '@/lib/date-br';
+import {
+  resolveShiftPresetForDay,
+  pickStaggeredBreak,
+  type ShiftTemplateLite,
+} from '@/lib/shift-times';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
 import { AlertBanner } from '@/components/feedback/Feedback';
+import { useToast } from '@/components/feedback/ToastProvider';
 import { SidePanel } from '@/components/ui/SidePanel';
 
 interface Props {
@@ -88,6 +95,7 @@ interface Props {
     value: string;
     valueType: string;
   }>;
+  shiftTemplates?: ShiftTemplateLite[];
 }
 
 type ViewMode = 'DAILY' | 'WEEKLY' | 'CALENDAR' | 'MONTHLY';
@@ -146,8 +154,10 @@ export default function ScheduleGrid({
   config,
   coverageRequirements = [],
   laborParams = [],
+  shiftTemplates = [],
 }: Props) {
   const [isPending, startTransition] = useTransition();
+  const { showToast } = useToast();
   const [localShifts, setLocalShifts] = useState(shifts);
   const [filterEmp, setFilterEmp] = useState<string>('ALL');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -281,9 +291,14 @@ export default function ScheduleGrid({
     setSuccessMessage(null);
     setErrorMessage(null);
 
-    // Optimistic instant update so liveWarnings recompute immediately
-    setLocalShifts((prev) =>
-      prev.map((s) => {
+    setLocalShifts((prev) => {
+      const target = prev.find((s) => s.id === shiftId);
+      if (!target) return prev;
+      const siblingBreaks = prev
+        .filter((s) => s.id !== shiftId && s.date === target.date && s.shiftType === newType)
+        .map((s) => ({ breakStart: s.breakStart, breakEnd: s.breakEnd }));
+
+      return prev.map((s) => {
         if (s.id !== shiftId) return s;
         if (newType === 'FOLGA') {
           return {
@@ -296,18 +311,31 @@ export default function ScheduleGrid({
             isManual: true,
           };
         }
-        const preset = DEFAULT_TIMES[newType] || DEFAULT_TIMES.INTERMEDIARIO;
+        const preset = resolveShiftPresetForDay(
+          newType,
+          s.dayOfWeek,
+          schedule.seasonMode || 'NORMAL',
+          shiftTemplates
+        );
+        const fallback = DEFAULT_TIMES[newType] || DEFAULT_TIMES.INTERMEDIARIO;
+        const resolved = preset || {
+          startTime: fallback.start,
+          endTime: fallback.end,
+          breakStart: fallback.bStart,
+          breakEnd: fallback.bEnd,
+        };
+        const staggered = pickStaggeredBreak(resolved, siblingBreaks);
         return {
           ...s,
           shiftType: newType,
-          startTime: s.startTime || preset.start,
-          endTime: s.endTime || preset.end,
-          breakStart: s.breakStart || preset.bStart,
-          breakEnd: s.breakEnd || preset.bEnd,
+          startTime: resolved.startTime,
+          endTime: resolved.endTime,
+          breakStart: staggered.breakStart,
+          breakEnd: staggered.breakEnd,
           isManual: true,
         };
-      })
-    );
+      });
+    });
 
     startTransition(async () => {
       await updateShiftManualAction(shiftId, schedule.id, newType);
@@ -346,20 +374,41 @@ export default function ScheduleGrid({
     startTransition(async () => {
       await updateShiftDetailsAction(shiftId, schedule.id, payload);
       setSuccessMessage('Turno atualizado e revalidado.');
+      showToast({
+        variant: 'success',
+        title: 'Turno atualizado',
+        description: 'A escala foi revalidada com as alterações.',
+      });
     });
   };
 
   const handlePublish = () => {
     setSuccessMessage(null);
     setErrorMessage(null);
+    showToast({
+      variant: 'info',
+      title: 'Validando escala...',
+      description: 'Verificando todas as regras antes de publicar.',
+    });
     startTransition(async () => {
       try {
         const res = await publishScheduleAction(schedule.id);
         if (res?.success) {
           setSuccessMessage('Escala publicada com sucesso.');
+          showToast({
+            variant: 'success',
+            title: 'Escala publicada',
+            description: 'A equipe já pode consultar os turnos.',
+          });
         }
       } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : 'Falha ao publicar escala.');
+        const msg = error instanceof Error ? error.message : 'Falha ao publicar escala.';
+        setErrorMessage(msg);
+        showToast({
+          variant: 'error',
+          title: 'Publicação bloqueada',
+          description: msg,
+        });
       }
     });
   };
@@ -463,7 +512,7 @@ export default function ScheduleGrid({
             <p className="text-xs text-text-secondary tabular-nums flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-text-muted" />
               <span>
-                Período: {schedule.startDate} até {schedule.endDate}
+                Período: {formatDateRangeBR(schedule.startDate, schedule.endDate)}
               </span>
             </p>
           </div>
@@ -639,7 +688,7 @@ export default function ScheduleGrid({
                     {w.severity === 'ERROR' ? 'Obrigatória' : 'Aviso'}
                   </Badge>
                   <span>
-                    <strong className="text-foreground tabular-nums">[{w.date}]</strong> {w.message}
+                    <strong className="text-foreground tabular-nums">[{formatDateBR(w.date)}]</strong> {w.message}
                   </span>
                 </li>
               ))}
@@ -898,7 +947,7 @@ export default function ScheduleGrid({
                           )}
                         </div>
                         <div className="text-[11px] font-normal text-text-muted tabular-nums">
-                          {date.slice(5)}
+                          {formatDateBR(date).slice(0, 5)}
                         </div>
                       </th>
                     );
@@ -1028,7 +1077,7 @@ export default function ScheduleGrid({
         title={editingEmployee ? editingEmployee.name : 'Detalhes do turno'}
         subtitle={
           editingCell
-            ? `${editingCell.date} • ${editingEmployee?.role || ''}`
+            ? `${formatDateBR(editingCell.date)} • ${editingEmployee?.role || ''}`
             : undefined
         }
       >
@@ -1036,6 +1085,11 @@ export default function ScheduleGrid({
           <ShiftDetailsForm
             key={editingCell.id}
             cell={editingCell}
+            seasonMode={schedule.seasonMode || 'NORMAL'}
+            shiftTemplates={shiftTemplates}
+            siblingShifts={localShifts.filter(
+              (s) => s.id !== editingCell.id && s.date === editingCell.date
+            )}
             isPending={isPending}
             onSave={(payload) => {
               handleShiftDetailsSave(editingCell.id, payload);
@@ -1050,10 +1104,16 @@ export default function ScheduleGrid({
 
 function ShiftDetailsForm({
   cell,
+  seasonMode,
+  shiftTemplates,
+  siblingShifts,
   isPending,
   onSave,
 }: {
   cell: Props['shifts'][number];
+  seasonMode: string;
+  shiftTemplates: ShiftTemplateLite[];
+  siblingShifts: Props['shifts'];
   isPending: boolean;
   onSave: (payload: {
     shiftType: string;
@@ -1063,11 +1123,41 @@ function ShiftDetailsForm({
     breakEnd: string | null;
   }) => void;
 }) {
+  const initialPreset = resolveShiftPresetForDay(
+    cell.shiftType,
+    cell.dayOfWeek,
+    seasonMode,
+    shiftTemplates
+  );
+  const initialBreak = initialPreset
+    ? pickStaggeredBreak(
+        initialPreset,
+        siblingShifts.filter((s) => s.shiftType === cell.shiftType)
+      )
+    : null;
+
   const [shiftType, setShiftType] = useState(cell.shiftType);
-  const [startTime, setStartTime] = useState(cell.startTime || '10:00');
-  const [endTime, setEndTime] = useState(cell.endTime || '19:24');
-  const [breakStart, setBreakStart] = useState(cell.breakStart || '13:30');
-  const [breakEnd, setBreakEnd] = useState(cell.breakEnd || '14:30');
+  const [startTime, setStartTime] = useState(cell.startTime || initialPreset?.startTime || '10:00');
+  const [endTime, setEndTime] = useState(cell.endTime || initialPreset?.endTime || '19:24');
+  const [breakStart, setBreakStart] = useState(
+    cell.breakStart || initialBreak?.breakStart || '13:00'
+  );
+  const [breakEnd, setBreakEnd] = useState(cell.breakEnd || initialBreak?.breakEnd || '14:00');
+
+  const handleTypeChange = (nextType: string) => {
+    setShiftType(nextType);
+    const resolved = resolveShiftPresetForDay(nextType, cell.dayOfWeek, seasonMode, shiftTemplates);
+    if (resolved) {
+      const staggered = pickStaggeredBreak(
+        resolved,
+        siblingShifts.filter((s) => s.shiftType === nextType)
+      );
+      setStartTime(resolved.startTime);
+      setEndTime(resolved.endTime);
+      setBreakStart(staggered.breakStart);
+      setBreakEnd(staggered.breakEnd);
+    }
+  };
 
   const applyPreset = (type: string, start: string, end: string, bStart: string, bEnd: string) => {
     setShiftType(type);
@@ -1111,7 +1201,7 @@ function ShiftDetailsForm({
           <label className="block text-xs font-medium text-text-secondary mb-1">Tipo de turno</label>
           <select
             value={shiftType}
-            onChange={(e) => setShiftType(e.target.value)}
+            onChange={(e) => handleTypeChange(e.target.value)}
             className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-sm text-foreground"
           >
             <option value="FOLGA">FOLGA</option>

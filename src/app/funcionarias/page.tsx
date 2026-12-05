@@ -1,15 +1,22 @@
 import Link from 'next/link';
-import { UserPlus, Users } from 'lucide-react';
+import { UserPlus, Users, Pencil, Trash2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
-import { createEmployeeAction, toggleEmployeeActiveAction } from '../actions';
+import {
+  createEmployeeAction,
+  toggleEmployeeActiveAction,
+  updateEmployeeAction,
+  deleteEmployeeAction,
+} from '../actions';
 import { requireRouteRole } from '@/lib/auth';
 import { getActiveStoreId } from '@/lib/store-context';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { FieldLabel, Input, Select } from '@/components/ui/FormControls';
 import { EmployeeAvatar } from '@/components/ui/EmployeeAvatar';
 import { AlertBanner, EmptyState } from '@/components/feedback/Feedback';
+import { FormModalTrigger } from '@/components/ui/Modal';
+import { PageGuide } from '@/components/ui/HelpTip';
 
 const WEEKDAYS = [
   { id: 0, label: 'Dom' },
@@ -43,14 +50,126 @@ export default async function FuncionariasPage({
             Equipe
           </h1>
           <p className="text-sm text-text-secondary mt-0.5">
-            Cadastro de funcionárias, habilidades operacionais, carga semanal e dias indisponíveis.
+            Cadastro de colaboradores, habilidades operacionais, carga semanal e dias indisponíveis.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="primary">{activeCount} ativa(s)</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="primary">{activeCount} ativo(s)</Badge>
           <Badge variant="neutral">{employees.length} total</Badge>
+          <FormModalTrigger
+            triggerLabel="Adicionar colaborador"
+            triggerIcon={<UserPlus className="w-4 h-4" />}
+            title="Adicionar colaborador"
+            description="Defina cargo, gênero (para regra dominical CLT Art. 386), carga horária semanal, permissões operacionais e folgas obrigatórias."
+            helpText="Dica: marque se o colaborador pode abrir a loja, fechar ou operar caixa — o gerador automático usa essas permissões para garantir liderança e caixa em todos os dias."
+          >
+            <form action={createEmployeeAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <FieldLabel htmlFor="emp-name" required>
+                  Nome / Código
+                </FieldLabel>
+                <Input id="emp-name" name="name" required placeholder="Ex: Patrícia ou João" />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="emp-role" required>
+                  Cargo / Função
+                </FieldLabel>
+                <Select id="emp-role" name="role">
+                  <option value="ATENDENTE">Atendente</option>
+                  <option value="CAIXA">Operador(a) de Caixa</option>
+                  <option value="SUBSTITUTA">Substituto(a) da Supervisão</option>
+                  <option value="SUPERVISORA">Supervisor(a)</option>
+                </Select>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="emp-gender">Gênero / Regra dominical</FieldLabel>
+                <Select id="emp-gender" name="gender" defaultValue="NAO_INFORMADO">
+                  <option value="NAO_INFORMADO">Não informado</option>
+                  <option value="FEMININO">Feminino (domingo sim, outro não)</option>
+                  <option value="MASCULINO">Masculino</option>
+                </Select>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="emp-hours">Carga semanal (h)</FieldLabel>
+                <Input
+                  id="emp-hours"
+                  name="weeklyHoursTarget"
+                  type="number"
+                  defaultValue={44}
+                  className="tabular-nums"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex flex-wrap gap-6 pt-1">
+                <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="canOperateCashier"
+                    className="rounded border-border text-primary focus:ring-primary"
+                  />
+                  <span>Opera caixa</span>
+                </label>
+                <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="canOpenStore"
+                    className="rounded border-border text-primary focus:ring-primary"
+                  />
+                  <span>Pode abrir a loja</span>
+                </label>
+                <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="canCloseStore"
+                    className="rounded border-border text-primary focus:ring-primary"
+                  />
+                  <span>Pode fechar a loja</span>
+                </label>
+              </div>
+
+              <div className="sm:col-span-2">
+                <FieldLabel>Dias indisponíveis (folga obrigatória)</FieldLabel>
+                <div className="flex flex-wrap gap-2">
+                  {WEEKDAYS.map((d) => (
+                    <label
+                      key={d.id}
+                      className="inline-flex items-center gap-1.5 text-xs bg-surface-secondary hover:bg-primary-light/60 border border-border px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <input type="checkbox" name="unavailableDays" value={d.id} />
+                      <span>{d.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 pt-2">
+                <Button type="submit" variant="primary" className="w-full">
+                  <UserPlus className="w-4 h-4" />
+                  <span>Adicionar Colaborador</span>
+                </Button>
+              </div>
+            </form>
+          </FormModalTrigger>
         </div>
       </div>
+
+      <PageGuide
+        title="Gestão da Equipe"
+        summary="Cadastre quem trabalha nesta loja, suas funções, carga horária e folgas fixas."
+        tips={[
+          'As habilidades (Caixa, Abertura, Fechamento) garantem que ninguém sem preparo ocupe um turno crítico.',
+          'Colaboradoras cadastradas com gênero Feminino seguem automaticamente o revezamento de domingo sim, domingo não (quando ativo em Regras).',
+          'Use o botão Editar em qualquer linha para atualizar cargo, folgas fixas ou carga horária a qualquer momento.',
+        ]}
+        links={[
+          { label: 'Disponibilidade e Férias', href: '/disponibilidade' },
+          { label: 'Contratos e Jornadas', href: '/jornadas' },
+          { label: 'Gerar Escala', href: '/escalas/gerar' },
+        ]}
+      />
 
       {searchParams?.error === 'limit' && (
         <AlertBanner
@@ -68,106 +187,13 @@ export default async function FuncionariasPage({
         />
       )}
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Adicionar funcionária</CardTitle>
-            <CardDescription>
-              Defina cargo, carga horária semanal, permissões operacionais e folgas obrigatórias.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form action={createEmployeeAction} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <FieldLabel htmlFor="emp-name" required>
-                Nome / Código
-              </FieldLabel>
-              <Input id="emp-name" name="name" required placeholder="Ex: Patrícia" />
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="emp-role" required>
-                Cargo / Função
-              </FieldLabel>
-              <Select id="emp-role" name="role">
-                <option value="ATENDENTE">Atendente</option>
-                <option value="CAIXA">Operadora de Caixa</option>
-                <option value="SUBSTITUTA">Substituta da Supervisora</option>
-                <option value="SUPERVISORA">Supervisora</option>
-              </Select>
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="emp-hours">Carga semanal (h)</FieldLabel>
-              <Input
-                id="emp-hours"
-                name="weeklyHoursTarget"
-                type="number"
-                defaultValue={44}
-                className="tabular-nums"
-              />
-            </div>
-
-            <div className="md:col-span-3 flex flex-wrap gap-6 pt-1">
-              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="canOperateCashier"
-                  className="rounded border-border text-primary focus:ring-primary"
-                />
-                <span>Opera caixa</span>
-              </label>
-              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="canOpenStore"
-                  className="rounded border-border text-primary focus:ring-primary"
-                />
-                <span>Pode abrir a loja</span>
-              </label>
-              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="canCloseStore"
-                  className="rounded border-border text-primary focus:ring-primary"
-                />
-                <span>Pode fechar a loja</span>
-              </label>
-            </div>
-
-            <div className="md:col-span-3">
-              <FieldLabel>Dias indisponíveis (folga obrigatória)</FieldLabel>
-              <div className="flex flex-wrap gap-2">
-                {WEEKDAYS.map((d) => (
-                  <label
-                    key={d.id}
-                    className="inline-flex items-center gap-1.5 text-xs bg-surface-secondary hover:bg-primary-light/60 border border-border px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
-                  >
-                    <input type="checkbox" name="unavailableDays" value={d.id} />
-                    <span>{d.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="md:col-span-3">
-              <Button type="submit" variant="primary">
-                <UserPlus className="w-4 h-4" />
-                <span>Adicionar Funcionária</span>
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
       <Card className="overflow-hidden">
         {employees.length === 0 ? (
           <CardContent>
             <EmptyState
               icon={<Users className="w-5 h-5" />}
-              title="Nenhuma funcionária cadastrada"
-              description="Cadastre a primeira funcionária usando o formulário acima para montar as escalas."
+              title="Nenhum colaborador cadastrado"
+              description="Cadastre o primeiro colaborador usando o formulário acima para montar as escalas."
             />
           </CardContent>
         ) : (
@@ -175,7 +201,7 @@ export default async function FuncionariasPage({
             <table className="w-full text-left text-sm">
               <thead className="bg-surface-secondary text-text-secondary text-xs border-b border-border">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Funcionária</th>
+                  <th className="px-4 py-3 font-semibold">Colaborador</th>
                   <th className="px-4 py-3 font-semibold">Cargo</th>
                   <th className="px-4 py-3 font-semibold">Carga</th>
                   <th className="px-4 py-3 font-semibold">Habilidades</th>
@@ -219,18 +245,108 @@ export default async function FuncionariasPage({
                           : unavail.map((d) => WEEKDAYS.find((w) => w.id === d)?.label).join(', ')}
                       </td>
                       <td className="px-4 py-3">
-                        <form action={toggleEmployeeActiveAction.bind(null, emp.id, emp.active)}>
-                          <button
-                            type="submit"
-                            className={`text-xs px-2.5 py-1 rounded-lg font-medium border transition-colors ${
-                              emp.active
-                                ? 'bg-success-bg text-success border-success/25 hover:opacity-85'
-                                : 'bg-surface-secondary text-text-secondary border-border hover:text-foreground'
-                            }`}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <form action={toggleEmployeeActiveAction.bind(null, emp.id, emp.active)}>
+                            <button
+                              type="submit"
+                              className={`text-xs px-2.5 py-1 rounded-lg font-medium border transition-colors ${
+                                emp.active
+                                  ? 'bg-success-bg text-success border-success/25 hover:opacity-85'
+                                  : 'bg-surface-secondary text-text-secondary border-border hover:text-foreground'
+                              }`}
+                            >
+                              {emp.active ? 'Ativo • Desativar' : 'Inativo • Reativar'}
+                            </button>
+                          </form>
+                          <FormModalTrigger
+                            triggerLabel="Editar"
+                            triggerVariant="outline"
+                            triggerSize="sm"
+                            triggerIcon={<Pencil className="w-3 h-3" />}
+                            title={`Editar colaborador: ${emp.name}`}
+                            description="Atualize cargo, gênero, carga horária, habilidades ou folgas fixas."
                           >
-                            {emp.active ? 'Ativa • Desativar' : 'Inativa • Reativar'}
-                          </button>
-                        </form>
+                            <form action={updateEmployeeAction} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <input type="hidden" name="id" value={emp.id} />
+                              <div>
+                                <FieldLabel htmlFor={`edit-name-${emp.id}`} required>Nome</FieldLabel>
+                                <Input id={`edit-name-${emp.id}`} name="name" defaultValue={emp.name} required />
+                              </div>
+                              <div>
+                                <FieldLabel htmlFor={`edit-role-${emp.id}`}>Cargo / Função</FieldLabel>
+                                <Select id={`edit-role-${emp.id}`} name="role" defaultValue={emp.role}>
+                                  <option value="ATENDENTE">Atendente</option>
+                                  <option value="CAIXA">Operador(a) de Caixa</option>
+                                  <option value="SUBSTITUTA">Substituto(a) da Supervisão</option>
+                                  <option value="SUPERVISORA">Supervisor(a)</option>
+                                </Select>
+                              </div>
+                              <div>
+                                <FieldLabel htmlFor={`edit-gender-${emp.id}`}>Gênero / Regra dominical</FieldLabel>
+                                <Select id={`edit-gender-${emp.id}`} name="gender" defaultValue={emp.gender || 'NAO_INFORMADO'}>
+                                  <option value="NAO_INFORMADO">Não informado</option>
+                                  <option value="FEMININO">Feminino (domingo sim, outro não)</option>
+                                  <option value="MASCULINO">Masculino</option>
+                                </Select>
+                              </div>
+                              <div>
+                                <FieldLabel htmlFor={`edit-hours-${emp.id}`}>Carga semanal (h)</FieldLabel>
+                                <Input
+                                  id={`edit-hours-${emp.id}`}
+                                  name="weeklyHoursTarget"
+                                  type="number"
+                                  defaultValue={emp.weeklyHoursTarget}
+                                  className="tabular-nums"
+                                />
+                              </div>
+                              <div className="sm:col-span-2 flex flex-wrap gap-4 text-sm">
+                                <label className="inline-flex items-center gap-2 cursor-pointer">
+                                  <input type="checkbox" name="canOperateCashier" defaultChecked={emp.canOperateCashier} />
+                                  <span>Opera caixa</span>
+                                </label>
+                                <label className="inline-flex items-center gap-2 cursor-pointer">
+                                  <input type="checkbox" name="canOpenStore" defaultChecked={emp.canOpenStore} />
+                                  <span>Pode abrir a loja</span>
+                                </label>
+                                <label className="inline-flex items-center gap-2 cursor-pointer">
+                                  <input type="checkbox" name="canCloseStore" defaultChecked={emp.canCloseStore} />
+                                  <span>Pode fechar a loja</span>
+                                </label>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <FieldLabel>Dias indisponíveis (folga obrigatória)</FieldLabel>
+                                <div className="flex flex-wrap gap-2">
+                                  {WEEKDAYS.map((w) => (
+                                    <label key={w.id} className="inline-flex items-center gap-1.5 text-xs bg-surface-secondary border border-border px-2.5 py-1.5 rounded-lg cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        name="unavailableDays"
+                                        value={w.id}
+                                        defaultChecked={unavail.includes(w.id)}
+                                      />
+                                      <span>{w.label}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="sm:col-span-2 pt-2">
+                                <Button type="submit" variant="primary" className="w-full">
+                                  Salvar alterações
+                                </Button>
+                              </div>
+                            </form>
+                          </FormModalTrigger>
+                          <form action={deleteEmployeeAction.bind(null, emp.id)}>
+                            <button
+                              type="submit"
+                              title="Excluir colaborador"
+                              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg border border-danger/25 text-danger hover:bg-danger/10"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Excluir</span>
+                            </button>
+                          </form>
+                        </div>
                       </td>
                     </tr>
                   );

@@ -87,6 +87,9 @@ def solve_schedule(payload):
     legal_map = {p.get("code"): p.get("value") for p in labor_params}
 
     max_consecutive_days = int(legal_map.get("MAX_CONSECUTIVE_DAYS", config.get("maxConsecutiveDays", 6)))
+    if str(legal_map.get("ALLOW_ACCUMULATED_DAYS_OFF", "0")) == "1":
+        max_consecutive_days = max(max_consecutive_days, int(float(legal_map.get("MAX_AWAY_CYCLE_DAYS", max_consecutive_days))))
+    female_sunday_alternation = str(legal_map.get("FEMALE_SUNDAY_ALTERNATION", "1")) != "0"
     max_night_shifts = int(legal_map.get("MAX_NIGHT_SHIFTS_PER_WEEK", config.get("maxNightShiftsPerWeek", 3)))
     granularity = int(settings.get("coverageGranularity", 30))
     if granularity not in (30, 60):
@@ -280,18 +283,23 @@ def solve_schedule(payload):
             penalties.append(excess_open * 10)
 
         # Incentivar rodizio de domingos quando houver 2+ domingos no periodo
+        # Para colaboradoras (FEMININO), aplicar CLT Art. 386 / ACT: um domingo sim, outro nao
         for s_idx in range(len(sunday_indices) - 1):
             d1 = sunday_indices[s_idx]
             d2 = sunday_indices[s_idx + 1]
-            both_worked = model.NewBoolVar(f"sun_both_{e}_{s_idx}")
-            model.AddBoolAnd([work[e][d1][0].Not(), work[e][d2][0].Not()]).OnlyEnforceIf(both_worked)
-            model.AddBoolOr([work[e][d1][0], work[e][d2][0]]).OnlyEnforceIf(both_worked.Not())
-            penalties.append(both_worked * 15)
+            if emp.get("gender") == "FEMININO" and female_sunday_alternation:
+                model.Add(work[e][d1][0] + work[e][d2][0] >= 1)
+            else:
+                both_worked = model.NewBoolVar(f"sun_both_{e}_{s_idx}")
+                model.AddBoolAnd([work[e][d1][0].Not(), work[e][d2][0].Not()]).OnlyEnforceIf(both_worked)
+                model.AddBoolOr([work[e][d1][0], work[e][d2][0]]).OnlyEnforceIf(both_worked.Not())
+                penalties.append(both_worked * 15)
 
     model.Minimize(sum(penalties))
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = 12.0
+    solver.parameters.max_time_in_seconds = 10.0
+    solver.parameters.num_search_workers = 4
     status = solver.Solve(model)
 
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -304,6 +312,10 @@ def solve_schedule(payload):
             ]
         }
 
+    def _fmt_min(m):
+        return f"{m // 60:02d}:{m % 60:02d}"
+
+    same_shift_counts = {}
     shifts_out = []
     for e, emp in enumerate(employees):
         for d, day_info in enumerate(days):
@@ -314,6 +326,27 @@ def solve_schedule(payload):
                     break
             shift_name = SHIFT_NAMES[chosen_s]
             t = day_times_cache[d].get(chosen_s)
+            b_start_str = None
+            b_end_str = None
+            if t:
+                k = same_shift_counts.get((d, chosen_s), 0)
+                same_shift_counts[(d, chosen_s)] = k + 1
+                s_min = _to_minutes(t[0])
+                e_min = _to_minutes(t[1])
+                base_bs = _to_minutes(t[2])
+                base_be = _to_minutes(t[3])
+                dur = max(15, base_be - base_bs)
+                min_allowed = s_min + 90
+                max_allowed_start = e_min - dur - 60
+                offsets = [0, dur, -dur, dur * 2, 30, -30, 90, -90, dur * 3]
+                valid_slots = []
+                for off in offsets:
+                    cs = base_bs + off
+                    if min_allowed <= cs <= max_allowed_start and cs not in valid_slots:
+                        valid_slots.append(cs)
+                chosen_bs = valid_slots[k % len(valid_slots)] if valid_slots else base_bs
+                b_start_str = _fmt_min(chosen_bs)
+                b_end_str = _fmt_min(chosen_bs + dur)
             shifts_out.append({
                 "employeeId": emp["id"],
                 "date": day_info["date"],
@@ -321,8 +354,8 @@ def solve_schedule(payload):
                 "shiftType": shift_name,
                 "startTime": t[0] if t else None,
                 "endTime": t[1] if t else None,
-                "breakStart": t[2] if t else None,
-                "breakEnd": t[3] if t else None,
+                "breakStart": b_start_str,
+                "breakEnd": b_end_str,
             })
 
     return {

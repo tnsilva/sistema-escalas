@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { formatDateRangeBR } from '@/lib/date-br';
 import {
   Users,
   CalendarCheck2,
@@ -46,25 +47,39 @@ export default async function DashboardPage({
   searchParams?: { error?: string };
 }) {
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
-  const todayDow = now.getDay();
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const brasiliaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    brasiliaParts.find((p) => p.type === type)?.value || '';
+  const todayStr = `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+  const todayDow = new Date(`${todayStr}T12:00:00-03:00`).getDay();
+  const hour = Number(getPart('hour')) % 24;
+  const greeting =
+    hour >= 5 && hour < 12 ? 'Bom dia' : hour >= 12 && hour < 18 ? 'Boa tarde' : 'Boa noite';
   const formattedDate = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
     weekday: 'long',
     day: '2-digit',
     month: 'long',
     year: 'numeric',
   }).format(now);
 
-  const activeStoreId = await getActiveStoreId();
+  const [user, activeStoreId] = await Promise.all([getCurrentUser(), getActiveStoreId()]);
   const entitlements = await getStoreEntitlements(activeStoreId);
 
-  const [user, stores, employees, config, schedules, todayShifts, operatingHour, coverageReqs, violations, logs] =
+  const [stores, employees, config, schedules, todayShifts, operatingHour, coverageReqs, violations, logs] =
     await Promise.all([
-      getCurrentUser(),
       prisma.store.findMany({
-        where: { active: true },
+        where:
+          user?.role === 'ADMIN'
+            ? { active: true }
+            : { active: true, organizationId: user?.organizationId || '__none__' },
         orderBy: { createdAt: 'asc' },
         include: {
           _count: { select: { employees: true, schedules: true } },
@@ -158,6 +173,78 @@ export default async function DashboardPage({
           title="Acesso restrito"
           description="Seu perfil não possui permissão para acessar a área solicitada."
         />
+      )}
+
+      {(stores.length === 0 || employees.length === 0 || schedules.length === 0) && (
+        <Card className="border-primary/25 bg-primary/5">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-primary" />
+              <div>
+                <CardTitle>Primeiros passos no Mogesca</CardTitle>
+                <CardDescription>
+                  Siga esta ordem simples para colocar sua operação funcionando em poucos minutos.
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                {
+                  step: '1. Cadastre sua loja',
+                  desc: 'Defina sua empresa e unidade de trabalho.',
+                  done: stores.length > 0,
+                  href: '/unidades',
+                  cta: 'Ir para Unidades',
+                },
+                {
+                  step: '2. Cadastre a equipe',
+                  desc: 'Adicione seus colaboradores, cargos e folgas.',
+                  done: employees.length > 0,
+                  href: '/funcionarias',
+                  cta: 'Cadastrar equipe',
+                },
+                {
+                  step: '3. Escolha as regras',
+                  desc: 'Aplique o modelo 5×2, 6×1 ou personalize.',
+                  done: Boolean(config),
+                  href: '/regras',
+                  cta: 'Escolher regras',
+                },
+                {
+                  step: '4. Gere sua 1ª escala',
+                  desc: 'Monte os turnos automaticamente sem conflitos.',
+                  done: schedules.length > 0,
+                  href: '/escalas/gerar',
+                  cta: 'Gerar escala',
+                },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="p-3.5 rounded-xl border border-border bg-surface flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-foreground">{item.step}</p>
+                      <Badge variant={item.done ? 'success' : 'neutral'}>
+                        {item.done ? 'Feito' : 'Pendente'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-text-secondary">{item.desc}</p>
+                  </div>
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <span>{item.cta}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {entitlements.isTrialExpired && (
@@ -588,7 +675,7 @@ export default async function DashboardPage({
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{sc.title}</p>
                       <p className="text-xs text-text-secondary tabular-nums">
-                        {sc.startDate} até {sc.endDate} • Modo {sc.seasonMode} • v{sc.version}
+                        {formatDateRangeBR(sc.startDate, sc.endDate)} • Modo {sc.seasonMode} • v{sc.version}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">

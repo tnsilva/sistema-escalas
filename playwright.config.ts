@@ -11,7 +11,7 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: 'npx next dev -H 127.0.0.1 -p 3210',
+    command: 'NEXT_DIST_DIR=.next-e2e npx next dev -H 127.0.0.1 -p 3210',
     url: 'http://127.0.0.1:3210/login',
     reuseExistingServer: false,
     timeout: 120_000,

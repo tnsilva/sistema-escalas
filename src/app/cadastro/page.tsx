@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Building2, Mail, Lock, User } from 'lucide-react';
+import { ArrowLeft, Building2, Mail, Lock, User, CheckCircle2 } from 'lucide-react';
 import { MogescaLogo } from '@/components/ui/MogescaLogo';
 import { registerAction } from '@/app/actions';
 import { AlertBanner } from '@/components/feedback/Feedback';
@@ -9,7 +9,7 @@ import { FieldLabel, Input } from '@/components/ui/FormControls';
 export default function CadastroPage({
   searchParams,
 }: {
-  searchParams: { error?: string };
+  searchParams: { error?: string; pending?: string; email?: string; verifyUrl?: string };
 }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
@@ -37,23 +37,56 @@ export default function CadastroPage({
             </p>
           </div>
 
-          {searchParams.error === 'exists' && (
-            <AlertBanner
-              variant="warning"
-              title="E-mail já cadastrado"
-              description="Já existe uma conta com este e-mail. Faça login para acessar o painel."
-            />
-          )}
+          {searchParams.pending === '1' ? (
+            <div className="space-y-4 text-center py-2">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-foreground">
+                  Confirme seu e-mail para ativar a conta
+                </h2>
+                <p className="text-xs text-text-secondary leading-relaxed">
+                  Enviamos um link de confirmação para{' '}
+                  <strong className="text-foreground">{searchParams.email}</strong>.
+                  Confirme seu e-mail para liberar o login.
+                </p>
+              </div>
+              {searchParams.verifyUrl && (
+                <div className="p-3 rounded-xl border border-primary/25 bg-primary/5 space-y-2">
+                  <p className="text-[11px] text-text-secondary">
+                    Ambiente local sem SMTP configurado — confirme diretamente pelo botão abaixo:
+                  </p>
+                  <Link href={searchParams.verifyUrl} className="block">
+                    <Button variant="primary" size="sm" className="w-full">
+                      Confirmar meu e-mail agora
+                    </Button>
+                  </Link>
+                </div>
+              )}
+              <Link href="/login" className="block text-xs text-primary font-semibold hover:underline pt-1">
+                Já confirmei, ir para o login
+              </Link>
+            </div>
+          ) : (
+            <>
+              {searchParams.error === 'exists' && (
+                <AlertBanner
+                  variant="warning"
+                  title="E-mail já cadastrado"
+                  description="Já existe uma conta com este e-mail. Faça login para acessar o painel."
+                />
+              )}
 
-          {searchParams.error === 'invalid' && (
-            <AlertBanner
-              variant="danger"
-              title="Verifique os dados"
-              description="Preencha todos os campos obrigatórios (senha com pelo menos 6 caracteres)."
-            />
-          )}
+              {searchParams.error === 'invalid' && (
+                <AlertBanner
+                  variant="danger"
+                  title="Verifique os dados"
+                  description="Preencha todos os campos obrigatórios (senha com pelo menos 6 caracteres)."
+                />
+              )}
 
-          <form action={registerAction} className="space-y-4">
+              <form action={registerAction} className="space-y-4">
             <div>
               <FieldLabel htmlFor="reg-company" required>
                 Nome da empresa ou grupo
@@ -122,9 +155,11 @@ export default function CadastroPage({
             </div>
 
             <Button type="submit" variant="primary" size="lg" className="w-full">
-              Criar conta e acessar painel
+              Criar conta e confirmar e-mail
             </Button>
           </form>
+            </>
+          )}
 
           <div className="pt-4 border-t border-border text-center text-xs text-text-secondary">
             Já possui conta?{' '}

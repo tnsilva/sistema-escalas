@@ -215,3 +215,39 @@ test('deve descontar intervalos simultaneos da cobertura por faixa horaria', () 
   assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('Cobertura insuficiente em 13:00-13:30: 0/1')));
   assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('Cobertura insuficiente em 13:30-14:00: 0/1')));
 });
+
+test('deve bloquear colaboradora mulher trabalhando dois domingos seguidos (CLT Art. 386 / ACT)', () => {
+  const femaleEmp = [
+    {
+      ...employees[0],
+      gender: 'FEMININO',
+    },
+  ];
+  const shifts = [
+    { employeeId: 'sup', date: '2026-12-06', dayOfWeek: 0, shiftType: 'ABERTURA', startTime: '09:00', endTime: '17:00' },
+    { employeeId: 'sup', date: '2026-12-13', dayOfWeek: 0, shiftType: 'ABERTURA', startTime: '09:00', endTime: '17:00' },
+  ];
+
+  const warnings = validateScheduleShifts(shifts, femaleEmp, config);
+  assert.ok(warnings.some((w) => w.severity === 'ERROR' && w.message.includes('CLT Art. 386 / ACT')));
+});
+
+test('deve descontar intervalo intrajornada na duracao do turno (ex: 10:00 as 19:24 com 1h de almoco = 8h24)', () => {
+  const shifts = [
+    {
+      employeeId: 'sup',
+      date: '2026-12-07',
+      dayOfWeek: 1,
+      shiftType: 'ABERTURA',
+      startTime: '10:00',
+      endTime: '19:24',
+      breakStart: '13:00',
+      breakEnd: '14:00',
+    },
+  ];
+  const warnings = validateScheduleShifts(shifts, [employees[0]], config);
+  assert.equal(
+    warnings.some((w) => w.message.includes('excedeu o limite diario')),
+    false
+  );
+});

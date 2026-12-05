@@ -7,6 +7,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { logoutAction } from '@/app/actions';
 import { ThemeProvider, ThemeMode } from '@/components/layout/ThemeProvider';
 import { AppShell } from '@/components/layout/AppShell';
+import { ToastProvider } from '@/components/feedback/ToastProvider';
 import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
 import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
 
@@ -66,6 +67,9 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  verification: {
+    google: 'mqHoAZdVi8AFmxQujVQ6FRJY44EdVopjWkeQLNDgP-8',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -123,23 +127,25 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <GoogleAnalytics />
         <PwaRegistrar />
         <ThemeProvider defaultTheme={dbTheme}>
-          <AppShell
-            user={
-              user
-                ? {
-                    id: user.id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role,
-                  }
-                : null
-            }
-            storeName={activeStore?.name || 'Unidade Matriz'}
-            storesCount={stores.length}
-            logoutAction={logoutAction}
-          >
-            {children}
-          </AppShell>
+          <ToastProvider>
+            <AppShell
+              user={
+                user
+                  ? {
+                      id: user.id,
+                      name: user.name,
+                      email: user.email,
+                      role: user.role,
+                    }
+                  : null
+              }
+              storeName={activeStore?.name || 'Unidade Matriz'}
+              storesCount={stores.length}
+              logoutAction={logoutAction}
+            >
+              {children}
+            </AppShell>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

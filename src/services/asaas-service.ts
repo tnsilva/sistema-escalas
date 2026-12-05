@@ -9,7 +9,8 @@ function getAsaasBaseUrl(): string {
 function getAsaasHeaders(): HeadersInit {
   const apiKey = process.env.ASAAS_API_KEY;
   if (!apiKey) {
-    throw new Error('ASAAS_API_KEY nao configurada no ambiente.');
+    console.error('[asaas-service] ASAAS_API_KEY não configurada no ambiente.');
+    throw new Error('O serviço de pagamento online está temporariamente indisponível. Tente novamente mais tarde.');
   }
   return {
     'Content-Type': 'application/json',
@@ -34,8 +35,16 @@ async function asaasFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    console.error(`[asaas-service] HTTP ${res.status} em ${path}:`, JSON.stringify(data));
+    if (res.status === 401 || res.status === 403 || res.status >= 500) {
+      throw new Error(
+        'Não foi possível conectar ao serviço de pagamento no momento. Tente novamente em alguns minutos ou fale com o suporte.'
+      );
+    }
     const firstErr = Array.isArray(data?.errors) ? data.errors[0]?.description : null;
-    throw new Error(firstErr || data?.message || `Erro Asaas HTTP ${res.status}`);
+    throw new Error(
+      firstErr || 'Verifique os dados cadastrais informados (nome e CPF/CNPJ) e tente novamente.'
+    );
   }
   return data as T;
 }
